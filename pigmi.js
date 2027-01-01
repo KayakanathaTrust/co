@@ -138,10 +138,14 @@
     }
   }
 
-  /* ---- TAB 2: PIGMY ACCOUNTS (OPEN + LIST) ---- */
+ /* ---- TAB 2: PIGMY ACCOUNTS (OPEN + LIST) ---- */
   function renderAccountsTab() {
-    const custOpts = (bundle.customers || []).map((c) => `<option value="${c.Customer_ID}">${c.Customer_ID} — ${c.Full_Name} (${c.Village_Ward || ''}) ${c.Age_Category === 'SENIOR CITIZEN' ? '★Sr' : ''}</option>`).join('');
-    const schOpts = (bundle.schemes || []).map((s) => `<option value="${s.Scheme_ID}">${s.Scheme_Name} (${s.Interest_Pct}% +${s.Senior_Extra_Pct}% Sr)</option>`).join('') || '<option value="">General Pigmy</option>';
+    const custOpts = (bundle.customers || []).map((c) =>
+      `<option value="${c.Customer_ID}">${c.Customer_ID} — ${c.Full_Name} (${c.Village_Ward || ''}) ${c.Age_Category === 'SENIOR CITIZEN' ? '★Sr' : ''}</option>`
+    ).join('');
+    const schOpts = (bundle.schemes || []).map((s) =>
+      `<option value="${s.Scheme_ID}">${s.Scheme_Name} (${s.Interest_Pct}% +${s.Senior_Extra_Pct}% Sr)</option>`
+    ).join('') || '<option value="">General Pigmy</option>';
 
     document.getElementById('pg-body').innerHTML = `
       <form id="pg-f-acc" class="c-card">
@@ -149,10 +153,10 @@
         <div class="c-grid">
           <div><label class="c-lbl">Active Customer *</label><select class="c-sel" id="pa-cust" required>${custOpts}</select></div>
           <div><label class="c-lbl">Pigmy Scheme</label><select class="c-sel" id="pa-sch">${schOpts}</select></div>
-          <div><label class="c-lbl">Daily Amount (₹) *</label><input class="c-inp" id="pa-amt" type="number" required placeholder="e.g. 100" /></div>
-          <div><label class="c-lbl">Tenure (Months)</label><input class="c-inp" id="pa-ten" type="number" value="12" /></div>
+          <div><label class="c-lbl">Daily Amount (₹) *</label><input class="c-inp" id="pa-amt" type="number" min="1" required placeholder="e.g. 100" /></div>
+          <div><label class="c-lbl">Tenure (Months)</label><input class="c-inp" id="pa-ten" type="number" min="1" value="12" /></div>
         </div>
-        <button type="submit" class="c-btn c-btn-pri" style="margin-top:12px;">Submit Pigmy Account (PENDING)</button>
+        <button type="submit" id="pa-btn" class="c-btn c-btn-pri" style="margin-top:12px;">Submit Pigmy Account (PENDING)</button>
         <div id="pa-msg"></div>
       </form>
 
@@ -163,12 +167,12 @@
             <thead><tr><th>A/C</th><th>Customer</th><th>Area &amp; Agent</th><th>Daily / Collected</th><th>Rate</th><th>Status</th></tr></thead>
             <tbody>${(bundle.accounts || []).map((a) => `
               <tr>
-                <td><b>${a.Account_No}</b><br><small>Mat: ${a.Maturity_Date}</small></td>
-                <td><b>${a.Customer_Name}</b><br><small>${a.Customer_ID} • ${a.Mobile}</small></td>
+                <td><b>${a.Account_No || '-'}</b><br><small>Mat: ${a.Maturity_Date || '-'}</small></td>
+                <td><b>${a.Customer_Name || a.Member_Name || '-'}</b><br><small>${a.Customer_ID || '-'} • ${a.Mobile || '-'}</small></td>
                 <td><small>${a.Village_Ward || '-'}</small><br><b>${a.Agent_Name || 'Unassigned'}</b> <small>(${a.Matched_Level || '-'})</small></td>
-                <td>₹${a.Daily_Amount}/day<br><b>${inr(a.Total_Collected)}</b></td>
+                <td>₹${a.Daily_Amount || a.Daily_Amt || 0}/day<br><b>${inr(a.Total_Collected || 0)}</b></td>
                 <td>${a.Final_Interest_Pct || 0}%</td>
-                <td><span class="c-badge ${a.Status === 'ACTIVE' ? 'cb-active' : 'cb-pending'}">${a.Status}</span></td>
+                <td><span class="c-badge ${a.Status === 'ACTIVE' ? 'cb-active' : (a.Status === 'REJECTED' ? 'cb-rejected' : 'cb-pending')}">${a.Status || 'PENDING'}</span></td>
               </tr>`).join('')}
             </tbody>
           </table>
@@ -178,6 +182,10 @@
 
     document.getElementById('pg-f-acc').onsubmit = async (e) => {
       e.preventDefault();
+      const btn = document.getElementById('pa-btn');
+      if (btn.disabled) return;
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
       try {
         const res = await window.kt7Api('savePigmyAccountV7', {
           customerId: document.getElementById('pa-cust').value,
@@ -186,11 +194,14 @@
           tenureMonths: document.getElementById('pa-ten').value
         });
         markDirty();
-        document.getElementById('pa-msg').innerHTML = `<div class="c-msg c-msg-ok">✅ Account <b>${res.accountNo}</b> created (PENDING) • Agent: <b>${res.agentName || 'Unassigned'}</b> (${res.matchedLevel}) • Rate: <b>${res.finalInterestPct}%</b></div>`;
+        document.getElementById('pa-msg').innerHTML =
+          `<div class="c-msg c-msg-ok">✅ Account <b>${res.accountNo}</b> created (PENDING) • Agent: <b>${res.agentName || 'Unassigned'}</b> (${res.matchedLevel}) • Rate: <b>${res.finalInterestPct}%</b></div>`;
         await ensureBundle(true);
         renderFrame(false);
       } catch (err) {
         document.getElementById('pa-msg').innerHTML = `<div class="c-msg c-msg-err">❌ ${err.message}</div>`;
+        btn.disabled = false;
+        btn.textContent = 'Submit Pigmy Account (PENDING)';
       }
     };
   }
