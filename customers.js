@@ -1,16 +1,14 @@
 /* =========================================================================
  * Sahakara ERP v7.0 — MENU 2: CUSTOMERS & KYC (customers.js)
  * Features:
- *   - 3 Tabs: Add Customer | Approve (Maker-Checker) | Customers List
- *   - Address Hierarchy: District -> Taluk -> Panchayath/City -> Village/Ward
- *   - Auto Age & Category from DD/MM/YYYY (MINOR / YOUNG / ADULT / SENIOR CITIZEN)
- *   - Beautiful Full Profile View Modal with Photo & Signature + Admin Edit
+ *   - Smart Cache: Zero reload on tab switch; reloads ONLY on change / Refresh
+ *   - Accepts initialTab ('list' | 'add' | 'approve') from Dashboard box clicks
+ *   - Address Hierarchy + Auto Age Category + Profile Modal w/ Photo + Admin Edit
  * ========================================================================= */
 
 (function () {
   let activeTab = 'list';
-  let cachedList = [];
-  let pendingList = [];
+  let allCustomers = null; // In-memory cache
 
   const CSS_ID = 'kt7-cust-styles';
   function injectStyles() {
@@ -18,7 +16,7 @@
     const s = document.createElement('style');
     s.id = CSS_ID;
     s.textContent = `
-      .c-tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+      .c-tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; align-items:center; }
       .c-tab { border:1px solid #cbd5e1; background:#fff; color:#334155; padding:8px 14px; border-radius:9px; font-size:13px; font-weight:700; cursor:pointer; }
       .c-tab.active { background:#0f766e; color:#fff; border-color:#0f766e; }
       .c-card { background:#fff; border:1px solid #e2e8f0; border-radius:12px; padding:16px; margin-bottom:14px; box-shadow:0 1px 3px rgba(15,23,42,.04); }
@@ -61,6 +59,23 @@
       .c-kv div b { color:#64748b; display:block; font-size:11px; text-transform:uppercase; }
     `;
     document.head.appendChild(s);
+  }
+
+  function markChanged() {
+    if (window.kt7MarkDirty) {
+      window.kt7MarkDirty('customers');
+      window.kt7MarkDirty('dashboard');
+    }
+  }
+
+  async function ensureCache(force) {
+    const dirty = window.kt7IsDirty ? window.kt7IsDirty('customers') : true;
+    if (!force && allCustomers && !dirty) return allCustomers;
+    const res = await window.kt7Api('listCustomersV7', { status: 'ALL', query: '' });
+    if (!res) return allCustomers || [];
+    allCustomers = res.customers || [];
+    if (window.kt7ClearDirty) window.kt7ClearDirty('customers');
+    return allCustomers;
   }
 
   function driveImgUrl(url) {
@@ -119,6 +134,7 @@
   }
 
   function renderFrame() {
+    const pendingCount = allCustomers ? allCustomers.filter((c) => c.status === 'PENDING').length : 0;
     const root = document.getElementById('app-content');
     root.innerHTML = `
       <div class="dash-head">
@@ -126,19 +142,25 @@
           <h1>Customers &amp; KYC</h1>
           <small>District → Taluk → Panchayath/City → Village/Ward • Auto Age Category</small>
         </div>
+        <button type="button" id="cu-btn-refresh" class="btn-refresh">↻ Refresh</button>
       </div>
       <div class="c-tabs">
         <button type="button" class="c-tab ${activeTab === 'list' ? 'active' : ''}" data-ct="list">📋 Customers List</button>
         <button type="button" class="c-tab ${activeTab === 'add' ? 'active' : ''}" data-ct="add">➕ Add Customer</button>
-        <button type="button" class="c-tab ${activeTab === 'approve' ? 'active' : ''}" data-ct="approve">✅ Approve Pending</button>
+        <button type="button" class="c-tab ${activeTab === 'approve' ? 'active' : ''}" data-ct="approve">✅ Approve Pending${pendingCount ? ' (' + pendingCount + ')' : ''}</button>
       </div>
       <div id="cust-tab-body"></div>
     `;
-    root.querySelectorAll('.c-tab').forEach((b) => {
-      b.onclick = () => {
-        activeTab = b.dataset.ct;
+    document.getElementById('cu-btn-refresh').onclick = async () => {
+      try {
+        await ensureCache(true);
         renderFrame();
-      };
+      } catch (err) {
+        document.getElementById('cust-tab-body').innerHTML = `<div class="c-msg c-msg-err">❌ ${err.message}</div>`;
+      }
+    };
+    root.querySelectorAll('.c-tab').forEach((b) => {
+      b.onclick = () => { activeTab = b.dataset.ct; renderFrame(); };
     });
     if (activeTab === 'add') renderAddTab();
     else if (activeTab === 'approve') renderApproveTab();
@@ -188,7 +210,7 @@
         <div class="c-grid">
           <div><label class="c-lbl">Nominee Name</label><input class="c-inp" id="cu-nname" placeholder="Full Name" /></div>
           <div><label class="c-lbl">Relation</label><input class="c-inp" id="cu-nrel" placeholder="Wife / Son / Daughter" /></div>
-          <div><label class="c-lbl">Nominee Phone / Age</label><input class="c-inp" id="cu-nph" maxlength="10" inputmode="numeric" placeholder="10-digit phone" /></div>
+          <div><label class="c-lbl">Nominee Phone</label><input class="c-inp" id="cu-nph" maxlength="10" inputmode="numeric" placeholder="10-digit phone" /></div>
         </div>
 
         <div style="margin-top:14px;">
@@ -233,6 +255,7 @@
           nomineePhone: document.getElementById('cu-nph').value.trim()
         });
         if (res) {
+          markChanged();
           msgBox.innerHTML = `<div class="c-msg c-msg-ok">✅ Customer <b>${res.customerId}</b> saved as <b>PENDING</b>! Now go to <b>Approve Pending</b> tab.</div>`;
           e.target.reset();
           document.getElementById('cu-age-preview').textContent = 'Auto Age & Category';
@@ -245,101 +268,99 @@
     };
   }
 
-  /* ---- TAB 2: CUSTOMERS LIST ---- */
-  function renderListTab() {
+  /* ---- TAB 2: CUSTOMERS LIST (INSTANT LOCAL FILTER) ---- */
+  async function renderListTab() {
     const body = document.getElementById('cust-tab-body');
     body.innerHTML = `
       <div class="c-card">
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-          <input class="c-inp" id="cl-q" style="flex:1;min-width:190px;" placeholder="Search ID / Name / Mobile / Village / Ward..." />
+          <input class="c-inp" id="cl-q" style="flex:1;min-width:190px;" placeholder="Instant search ID / Name / Mobile / Village / Ward..." />
           <select class="c-sel" id="cl-st" style="width:150px;">
             <option value="ALL">ALL Status</option>
             <option value="ACTIVE">ACTIVE</option>
             <option value="PENDING">PENDING</option>
             <option value="REJECTED">REJECTED</option>
           </select>
-          <button type="button" id="cl-go" class="c-btn c-btn-pri">Search</button>
         </div>
         <div id="cl-wrap">⏳ Loading customers...</div>
       </div>
     `;
-    const load = async () => {
+
+    const drawTable = (list) => {
       const wrap = document.getElementById('cl-wrap');
-      wrap.innerHTML = '⏳ Loading...';
-      try {
-        const res = await window.kt7Api('listCustomersV7', {
-          query: document.getElementById('cl-q').value.trim(),
-          status: document.getElementById('cl-st').value
-        });
-        if (!res) return;
-        cachedList = res.customers || [];
-        if (!cachedList.length) {
-          wrap.innerHTML = '<div style="padding:14px;color:#64748b;">No customers found. Click <b>Add Customer</b> to create the first member!</div>';
-          return;
-        }
-        wrap.innerHTML = `
-          <div class="c-tbl-wrap">
-            <table class="c-tbl">
-              <thead><tr><th>Member</th><th>Mobile</th><th>Panchayath / City • Village / Ward</th><th>Age / Category</th><th>Status</th></tr></thead>
-              <tbody>
-                ${cachedList.map((c, idx) => {
-                  const p = driveImgUrl(c.photoUrl);
-                  const av = p ? `<img class="c-ava" src="${p}" onerror="this.style.display='none'" />` : `<span class="c-ava">${initials(c.fullName)}</span>`;
-                  return `<tr class="c-row" data-idx="${idx}">
-                    <td><div style="display:flex;align-items:center;gap:9px;">${av}<div><b>${c.fullName}</b><br><small style="color:#64748b;">${c.customerId}</small></div></div></td>
-                    <td>${c.mobile}</td>
-                    <td><b>${c.villageWard || '-'}</b><br><small style="color:#64748b;">${c.panchayathCity || '-'}, ${c.taluk || ''}</small></td>
-                    <td>${ageBadge(c.age, c.ageCategory)}</td>
-                    <td>${statusBadge(c.status)}</td>
-                  </tr>`;
-                }).join('')}
-              </tbody>
-            </table>
-          </div>
-        `;
-        wrap.querySelectorAll('tr.c-row').forEach((tr) => {
-          tr.onclick = () => openProfileModal(cachedList[Number(tr.dataset.idx)], false);
-        });
-      } catch (err) {
-        wrap.innerHTML = `<div class="c-msg c-msg-err">❌ ${err.message}</div>`;
+      const q = document.getElementById('cl-q').value.trim().toLowerCase();
+      const st = document.getElementById('cl-st').value;
+      const filtered = list.filter((c) => {
+        if (st !== 'ALL' && c.status !== st) return false;
+        if (!q) return true;
+        return [c.customerId, c.fullName, c.mobile, c.villageWard, c.panchayathCity, c.taluk, c.district].join(' ').toLowerCase().indexOf(q) >= 0;
+      });
+      if (!filtered.length) {
+        wrap.innerHTML = '<div style="padding:14px;color:#64748b;">No matching customers found.</div>';
+        return;
       }
+      wrap.innerHTML = `
+        <div class="c-tbl-wrap">
+          <table class="c-tbl">
+            <thead><tr><th>Member</th><th>Mobile</th><th>Panchayath / City • Village / Ward</th><th>Age / Category</th><th>Status</th></tr></thead>
+            <tbody>
+              ${filtered.map((c, idx) => {
+                const p = driveImgUrl(c.photoUrl);
+                const av = p ? `<img class="c-ava" src="${p}" onerror="this.style.display='none'" />` : `<span class="c-ava">${initials(c.fullName)}</span>`;
+                return `<tr class="c-row" data-idx="${idx}">
+                  <td><div style="display:flex;align-items:center;gap:9px;">${av}<div><b>${c.fullName}</b><br><small style="color:#64748b;">${c.customerId}</small></div></div></td>
+                  <td>${c.mobile}</td>
+                  <td><b>${c.villageWard || '-'}</b><br><small style="color:#64748b;">${c.panchayathCity || '-'}, ${c.taluk || ''}</small></td>
+                  <td>${ageBadge(c.age, c.ageCategory)}</td>
+                  <td>${statusBadge(c.status)}</td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+      wrap.querySelectorAll('tr.c-row').forEach((tr) => {
+        tr.onclick = () => openProfileModal(filtered[Number(tr.dataset.idx)], false);
+      });
     };
-    document.getElementById('cl-go').onclick = load;
-    document.getElementById('cl-st').onchange = load;
-    load();
+
+    try {
+      const list = await ensureCache(false);
+      drawTable(list);
+      document.getElementById('cl-q').addEventListener('input', () => drawTable(allCustomers || []));
+      document.getElementById('cl-st').addEventListener('change', () => drawTable(allCustomers || []));
+    } catch (err) {
+      document.getElementById('cl-wrap').innerHTML = `<div class="c-msg c-msg-err">❌ ${err.message}</div>`;
+    }
   }
 
-  /* ---- TAB 3: APPROVE PENDING ---- */
-  function renderApproveTab() {
+  /* ---- TAB 3: APPROVE PENDING (FROM CACHE) ---- */
+  async function renderApproveTab() {
     const body = document.getElementById('cust-tab-body');
     body.innerHTML = `<div class="c-card" id="ap-wrap">⏳ Loading pending approvals...</div>`;
-    const load = async () => {
+    try {
+      const list = await ensureCache(false);
+      const pending = list.filter((c) => c.status === 'PENDING');
       const wrap = document.getElementById('ap-wrap');
-      try {
-        const res = await window.kt7Api('listCustomersV7', { status: 'PENDING' });
-        if (!res) return;
-        pendingList = res.customers || [];
-        if (!pendingList.length) {
-          wrap.innerHTML = '<div style="padding:10px;color:#15803d;font-weight:700;">✅ No pending customer approvals!</div>';
-          return;
-        }
-        wrap.innerHTML = pendingList.map((c, i) => `
-          <div style="border:1px solid #e2e8f0;border-radius:10px;padding:12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-            <div>
-              <b>${c.fullName}</b> <small style="color:#64748b;">(${c.customerId})</small> ${ageBadge(c.age, c.ageCategory)}<br>
-              <small>📞 ${c.mobile} • 📍 ${c.villageWard}, ${c.panchayathCity}, ${c.taluk}</small>
-            </div>
-            <button type="button" class="c-btn c-btn-pri" data-ap="${i}">View &amp; Approve</button>
-          </div>
-        `).join('');
-        wrap.querySelectorAll('[data-ap]').forEach((b) => {
-          b.onclick = () => openProfileModal(pendingList[Number(b.dataset.ap)], true);
-        });
-      } catch (err) {
-        wrap.innerHTML = `<div class="c-msg c-msg-err">❌ ${err.message}</div>`;
+      if (!pending.length) {
+        wrap.innerHTML = '<div style="padding:10px;color:#15803d;font-weight:700;">✅ No pending customer approvals!</div>';
+        return;
       }
-    };
-    load();
+      wrap.innerHTML = pending.map((c, i) => `
+        <div style="border:1px solid #e2e8f0;border-radius:10px;padding:12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <div>
+            <b>${c.fullName}</b> <small style="color:#64748b;">(${c.customerId})</small> ${ageBadge(c.age, c.ageCategory)}<br>
+            <small>📞 ${c.mobile} • 📍 ${c.villageWard}, ${c.panchayathCity}, ${c.taluk}</small>
+          </div>
+          <button type="button" class="c-btn c-btn-pri" data-ap="${i}">View &amp; Approve</button>
+        </div>
+      `).join('');
+      wrap.querySelectorAll('[data-ap]').forEach((b) => {
+        b.onclick = () => openProfileModal(pending[Number(b.dataset.ap)], true);
+      });
+    } catch (err) {
+      document.getElementById('ap-wrap').innerHTML = `<div class="c-msg c-msg-err">❌ ${err.message}</div>`;
+    }
   }
 
   /* ---- FULL PROFILE VIEW + ADMIN EDIT + APPROVE MODAL ---- */
@@ -382,7 +403,6 @@
             <div><b>Maker / Checker</b>By: ${c.createdBy || '-'} • Appr: ${c.approvedBy || '-'}</div>
           </div>
           ${signSrc ? `<div style="margin-top:12px;"><b style="font-size:11px;color:#64748b;">SIGNATURE</b><br><img src="${signSrc}" style="max-height:56px;border:1px solid #e2e8f0;border-radius:6px;padding:3px;background:#fff;" onerror="this.style.display='none'" /></div>` : ''}
-
           <div id="pm-msg"></div>
 
           ${showApproveControls ? `
@@ -432,8 +452,10 @@
             decision,
             remarks: bg.querySelector('#pm-remarks').value.trim()
           });
+          markChanged();
+          await ensureCache(true);
           bg.remove();
-          renderApproveTab();
+          renderFrame();
         } catch (err) {
           bg.querySelector('#pm-msg').innerHTML = `<div class="c-msg c-msg-err">❌ ${err.message}</div>`;
         }
@@ -466,6 +488,8 @@
             photoUrl: bg.querySelector('#pe-photo').value.trim(),
             signatureUrl: bg.querySelector('#pe-sign').value.trim()
           });
+          markChanged();
+          await ensureCache(true);
           bg.remove();
           renderFrame();
         } catch (err) {
@@ -475,8 +499,11 @@
     }
   }
 
-  window.renderCustomersMenu = function () {
+  window.renderCustomersMenu = function (initialTab) {
     injectStyles();
+    if (initialTab === 'list' || initialTab === 'add' || initialTab === 'approve') {
+      activeTab = initialTab;
+    }
     renderFrame();
   };
 })();
