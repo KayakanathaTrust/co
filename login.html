@@ -489,7 +489,7 @@
     }
 
     /* Matches auth.gs doPost: { action, args: [...] } */
-    async function api(action, args = []) {
+   async function api(action, args = []) {
       const res = await fetch(API_URL, {
         method: 'POST',
         redirect: 'follow',
