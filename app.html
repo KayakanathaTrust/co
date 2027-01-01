@@ -6,41 +6,13 @@
   <title>Sahakara ERP v7.0 — Dashboard</title>
   <style>
     :root {
-      --primary: #0f766e;
-      --primary-dark: #115e59;
-      --navy: #0f172a;
-      --bg: #f1f5f9;
-      --card: #ffffff;
-      --text: #0f172a;
-      --muted: #64748b;
-      --border: #e2e8f0;
-      --orange: #ea580c;
-      --danger: #b91c1c;
-      --success: #15803d;
-      --sidebar-w: 248px;
+      --primary: #0f766e; --primary-dark: #115e59; --navy: #0f172a;
+      --bg: #f1f5f9; --card: #ffffff; --text: #0f172a; --muted: #64748b;
+      --border: #e2e8f0; --orange: #ea580c; --danger: #b91c1c; --success: #15803d; --sidebar-w: 248px;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: 'Segoe UI', system-ui, -apple-system, 'Noto Sans Kannada', sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-    }
-    .topbar {
-      height: 58px;
-      background: var(--navy);
-      color: #fff;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0 14px;
-      position: sticky;
-      top: 0;
-      z-index: 40;
-      gap: 10px;
-    }
+    body { font-family: 'Segoe UI', system-ui, -apple-system, 'Noto Sans Kannada', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+    .topbar { height: 58px; background: var(--navy); color: #fff; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; position: sticky; top: 0; z-index: 40; gap: 10px; }
     .tb-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
     .tb-logo { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; border: 1.5px solid #2dd4bf; flex-shrink: 0; }
     .tb-title { min-width: 0; }
@@ -53,22 +25,9 @@
     .btn-top.logout { background: #dc2626; }
     .btn-burger { display: none; border: 0; background: transparent; color: #fff; font-size: 22px; cursor: pointer; padding: 4px 6px; }
     .shell { display: flex; flex: 1; min-height: calc(100vh - 58px); position: relative; }
-    .sidebar {
-      width: var(--sidebar-w);
-      background: #ffffff;
-      border-right: 1px solid var(--border);
-      padding: 12px 10px;
-      flex-shrink: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
+    .sidebar { width: var(--sidebar-w); background: #fff; border-right: 1px solid var(--border); padding: 12px 10px; flex-shrink: 0; display: flex; flex-direction: column; gap: 4px; }
     .nav-group-label { font-size: 10.5px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: #94a3b8; padding: 10px 10px 4px; }
-    .nav-item {
-      width: 100%; border: 0; background: transparent; text-align: left; padding: 10px 12px;
-      border-radius: 9px; font-size: 13.5px; font-weight: 600; color: #334155; cursor: pointer;
-      display: flex; align-items: center; justify-content: space-between; gap: 8px; transition: 0.12s;
-    }
+    .nav-item { width: 100%; border: 0; background: transparent; text-align: left; padding: 10px 12px; border-radius: 9px; font-size: 13.5px; font-weight: 600; color: #334155; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; transition: 0.12s; }
     .nav-item:hover { background: #f8fafc; color: var(--primary); }
     .nav-item.active { background: #f0fdfa; color: var(--primary); font-weight: 700; }
     .nav-badge { font-size: 9.5px; font-weight: 800; padding: 2px 6px; border-radius: 999px; background: #f1f5f9; color: #64748b; }
@@ -82,11 +41,7 @@
     .btn-refresh { border: 1px solid var(--border); background: #fff; color: var(--text); border-radius: 8px; padding: 7px 12px; font-size: 12.5px; font-weight: 700; cursor: pointer; }
     .dash-grid { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 14px; align-items: start; }
     .kpi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
-    .kpi-card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px;
-      display: flex; justify-content: space-between; align-items: center; gap: 8px;
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
-    }
+    .kpi-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04); }
     .kpi-val { font-size: 24px; font-weight: 800; color: var(--orange); line-height: 1.1; }
     .kpi-lbl { font-size: 12px; color: var(--muted); margin-top: 4px; font-weight: 600; }
     .kpi-ico { font-size: 22px; opacity: 0.85; flex-shrink: 0; }
@@ -108,13 +63,10 @@
     .hidden { display: none !important; }
     @media (max-width: 1024px) { .dash-grid { grid-template-columns: 1fr; } }
     @media (max-width: 768px) {
-      .btn-burger { display: inline-block; }
-      .user-chip { display: none; }
+      .btn-burger { display: inline-block; } .user-chip { display: none; }
       .sidebar { position: fixed; top: 58px; left: 0; bottom: 0; z-index: 50; transform: translateX(-100%); transition: transform 0.2s ease; box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25); }
-      .sidebar.open { transform: translateX(0); }
-      .backdrop.open { display: block; }
-      .kpi-grid, .pending-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .main { padding: 12px; }
+      .sidebar.open { transform: translateX(0); } .backdrop.open { display: block; }
+      .kpi-grid, .pending-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .main { padding: 12px; }
     }
     @media (max-width: 420px) { .kpi-grid, .pending-grid { grid-template-columns: 1fr; } }
   </style>
@@ -130,10 +82,7 @@
       </div>
     </div>
     <div class="tb-right">
-      <div class="user-chip">
-        <strong id="tb-user-name">Staff</strong>
-        <span id="tb-user-role">ROLE</span>
-      </div>
+      <div class="user-chip"><strong id="tb-user-name">Staff</strong><span id="tb-user-role">ROLE</span></div>
       <button type="button" id="btn-top-logout" class="btn-top logout">Logout</button>
     </div>
   </header>
@@ -145,41 +94,29 @@
       <button type="button" class="nav-item active" data-menu="dashboard"><span>🏠 Dashboard</span><span class="nav-badge live">LIVE</span></button>
       <button type="button" class="nav-item" data-menu="customers"><span>👥 Customers</span><span class="nav-badge live">LIVE</span></button>
       <button type="button" class="nav-item" data-menu="management"><span>⚙️ Management</span><span class="nav-badge live">LIVE</span></button>
-
       <div class="nav-group-label">Banking</div>
-      <button type="button" class="nav-item" data-menu="pigmi"><span>🐷 Pigmy</span><span class="nav-badge">M4</span></button>
-      <button type="button" class="nav-item" data-menu="deposits"><span>🏦 Deposits (SB/RD/FD)</span><span class="nav-badge">M5</span></button>
+      <button type="button" class="nav-item" data-menu="pigmi"><span>🐷 Pigmy</span><span class="nav-badge live">LIVE</span></button>
+      <button type="button" class="nav-item" data-menu="deposits"><span>🏦 Deposits (SB/RD/FD)</span><span class="nav-badge live">LIVE</span></button>
       <button type="button" class="nav-item" data-menu="loans"><span>💳 Loans</span><span class="nav-badge">M6</span></button>
       <button type="button" class="nav-item" data-menu="vouchers"><span>🧾 Vouchers</span><span class="nav-badge">M7</span></button>
       <button type="button" class="nav-item" data-menu="reports"><span>📊 Reports &amp; Archive</span><span class="nav-badge">M9</span></button>
-
-      <div class="sidebar-foot">
-        <b>Kayakanatha Trust</b><br />
-        Income → Single Taluk Cashier<br />
-        Outgoing → <b>Zero Cash</b> (Cheque/Bank)
-      </div>
+      <div class="sidebar-foot"><b>Kayakanatha Trust</b><br />Income → Single Taluk Cashier<br />Outgoing → <b>Zero Cash</b> (Cheque/Bank)</div>
     </aside>
-
     <main class="main" id="app-content"></main>
   </div>
 
   <script>
     window.KT7_API_URL = 'https://script.google.com/macros/s/AKfycbxqYTircE49ensJwr3ZwbgLJjrFjSgjlATsZtqHj_IrYe7XrCiUBy8ilV_7dx5Hy1cQ/exec';
     window.KT7_LS_SESSION = 'kt7_session';
-
     window.kt7GetSession = function () {
       try { return JSON.parse(localStorage.getItem(window.KT7_LS_SESSION) || 'null'); } catch (e) { return null; }
     };
-
     window.kt7Api = async function (action, payload) {
       const session = window.kt7GetSession();
       const bodyPayload = Object.assign({}, payload || {});
-      if (session && session.sessionToken && !bodyPayload.sessionToken) {
-        bodyPayload.sessionToken = session.sessionToken;
-      }
+      if (session && session.sessionToken && !bodyPayload.sessionToken) bodyPayload.sessionToken = session.sessionToken;
       const res = await fetch(window.KT7_API_URL, {
-        method: 'POST',
-        redirect: 'follow',
+        method: 'POST', redirect: 'follow',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({ action: action, args: [bodyPayload] })
       });
@@ -187,11 +124,7 @@
       let data;
       try { data = JSON.parse(raw); } catch (e) { throw new Error('Unexpected server response'); }
       if (!data || data.ok === false) {
-        if (data && data.authError) {
-          localStorage.removeItem(window.KT7_LS_SESSION);
-          window.location.href = 'login.html';
-          return null;
-        }
+        if (data && data.authError) { localStorage.removeItem(window.KT7_LS_SESSION); window.location.href = 'login.html'; return null; }
         throw new Error((data && data.error) || 'Request failed');
       }
       return data;
@@ -199,69 +132,55 @@
 
     (function bootShell() {
       const session = window.kt7GetSession();
-      if (!session || !session.sessionToken) {
-        window.location.href = 'login.html';
-        return;
-      }
+      if (!session || !session.sessionToken) { window.location.href = 'login.html'; return; }
       const u = session.user || session;
+      const role = String(u.role || u.designation || 'STAFF').toUpperCase();
       document.getElementById('tb-soc-name').textContent = u.societyName || ('Society #' + (u.appId || ''));
       document.getElementById('tb-soc-sub').textContent = 'App #' + (u.appId || '') + ' • Sahakara ERP v7.0';
       document.getElementById('tb-user-name').textContent = u.fullName || u.name || 'Staff';
-      document.getElementById('tb-user-role').textContent = u.role || u.designation || 'STAFF';
+      document.getElementById('tb-user-role').textContent = role;
 
+      if (role === 'PIGMY_AGENT') {
+        ['management', 'loans', 'vouchers'].forEach(function (m) {
+          const el = document.querySelector('.nav-item[data-menu="' + m + '"]');
+          if (el) el.classList.add('hidden');
+        });
+      }
       const sidebar = document.getElementById('sidebar');
       const backdrop = document.getElementById('sidebar-backdrop');
-      document.getElementById('btn-burger').onclick = function () {
-        sidebar.classList.toggle('open');
-        backdrop.classList.toggle('open');
-      };
-      backdrop.onclick = function () {
-        sidebar.classList.remove('open');
-        backdrop.classList.remove('open');
-      };
-
+      document.getElementById('btn-burger').onclick = function () { sidebar.classList.toggle('open'); backdrop.classList.toggle('open'); };
+      backdrop.onclick = function () { sidebar.classList.remove('open'); backdrop.classList.remove('open'); };
       document.getElementById('btn-top-logout').onclick = async function () {
         try { await window.kt7Api('logoutV7', { sessionToken: session.sessionToken }); } catch (e) {}
-        localStorage.removeItem(window.KT7_LS_SESSION);
-        window.location.href = 'login.html';
+        localStorage.removeItem(window.KT7_LS_SESSION); window.location.href = 'login.html';
       };
 
       const labels = {
-        pigmi: 'Menu 4: Pigmy Accounts, Collection & Handover',
-        deposits: 'Menu 5: Share, SB/CASA, RD & FD',
         loans: 'Menu 6: Loans, Multi-Guarantor, EMI & Pre-Closure',
         vouchers: 'Menu 7: Receipts, Zero-Cash Cheque Payments & Contra',
         reports: 'Menu 9: Daybook, P&L, Statements & FY Archive'
       };
-
       document.querySelectorAll('.nav-item').forEach(function (btn) {
         btn.onclick = function () {
           document.querySelectorAll('.nav-item').forEach(function (b) { b.classList.remove('active'); });
-          btn.classList.add('active');
-          sidebar.classList.remove('open');
-          backdrop.classList.remove('open');
+          btn.classList.add('active'); sidebar.classList.remove('open'); backdrop.classList.remove('open');
           const menu = btn.dataset.menu;
-          if (menu === 'dashboard' && typeof window.renderDashboardMenu === 'function') {
-            window.renderDashboardMenu(false);
-          } else if (menu === 'customers' && typeof window.renderCustomersMenu === 'function') {
-            window.renderCustomersMenu();
-          } else if (menu === 'management' && typeof window.renderManagementMenu === 'function') {
-            window.renderManagementMenu();
-          } else if (menu === 'pigmi' && typeof window.renderPigmyMenu === 'function') {
-            window.renderPigmyMenu();
-            } else {
-            document.getElementById('app-content').innerHTML =
-              '<div class="coming-card"><h2>' + (labels[menu] || menu) + '</h2>' +
-              '<p>ಈ ಮೆನು ಮುಂದಿನ ಹಂತದಲ್ಲಿ ಸಿದ್ಧವಾಗುತ್ತದೆ (One Menu at a Time).</p></div>';
-          }
+          if (menu === 'dashboard' && typeof window.renderDashboardMenu === 'function') window.renderDashboardMenu(false);
+          else if (menu === 'customers' && typeof window.renderCustomersMenu === 'function') window.renderCustomersMenu();
+          else if (menu === 'management' && typeof window.renderManagementMenu === 'function') window.renderManagementMenu();
+          else if (menu === 'pigmi' && typeof window.renderPigmyMenu === 'function') window.renderPigmyMenu();
+          else if (menu === 'deposits' && typeof window.renderDepositsMenu === 'function') window.renderDepositsMenu();
+          else document.getElementById('app-content').innerHTML = '<div class="coming-card"><h2>' + (labels[menu] || menu) + '</h2><p>ಈ ಮೆನು ಮುಂದಿನ ಹಂತದಲ್ಲಿ ಸಿದ್ಧವಾಗುತ್ತದೆ.</p></div>';
         };
       });
     })();
   </script>
 
+  <script src="locations-ka.js?v=1"></script>
   <script src="dashboard.js?v=2"></script>
   <script src="customers.js?v=2"></script>
   <script src="management.js?v=1"></script>
-  <script src="pigmi.js?v=1"></script>
+  <script src="pigmi.js?v=2"></script>
+  <script src="deposits.js?v=1"></script>
 </body>
 </html>
