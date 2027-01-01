@@ -248,6 +248,8 @@
           } else if (menu === 'management' && typeof window.renderManagementMenu === 'function') {
             window.renderManagementMenu();
           } else {
+            } else if (menu === 'pigmi' && typeof window.renderPigmyMenu === 'function') {
+            window.renderPigmyMenu();
             document.getElementById('app-content').innerHTML =
               '<div class="coming-card"><h2>' + (labels[menu] || menu) + '</h2>' +
               '<p>ಈ ಮೆನು ಮುಂದಿನ ಹಂತದಲ್ಲಿ ಸಿದ್ಧವಾಗುತ್ತದೆ (One Menu at a Time).</p></div>';
