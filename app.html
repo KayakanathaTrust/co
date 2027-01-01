@@ -449,6 +449,8 @@
           const menu = btn.dataset.menu;
           if (menu === 'dashboard' && typeof window.renderDashboardMenu === 'function') {
             window.renderDashboardMenu();
+          } else if (menu === 'customers' && typeof window.renderCustomersMenu === 'function') {
+            window.renderCustomersMenu();
           } else {
             document.getElementById('app-content').innerHTML =
               `<div class="coming-card"><h2>${labels[menu] || menu}</h2>` +
@@ -461,5 +463,6 @@
 
   <!-- MENU 1 MODULE -->
   <script src="dashboard.js?v=1"></script>
+  <script src="customers.js?v=1"></script>
 </body>
 </html>
