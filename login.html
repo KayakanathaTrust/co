@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="kn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sahakara ERP v7.0 — Secure Login</title>
+  <link rel="icon" type="image/jpeg" href="logo.jpg" />
+  <style>
+    :root {
+      --navy: #0f172a; --teal: #0f766e; --accent: #ea580c;
+      --ok: #15803d; --bad: #b91c1c; --muted: #64748b; --border: #cbd5e1;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      padding: 16px; font-family: 'Segoe UI', system-ui, 'Noto Sans Kannada', sans-serif;
+      background: linear-gradient(135deg, #0f172a 0%, #0f766e 58%, #134e4a 100%);
+      color: var(--navy);
+    }
+    .card {
+      background: #fff; width: 100%; max-width: 450px; border-radius: 18px;
+      padding: 24px 22px; box-shadow: 0 22px 55px rgba(0, 0, 0, 0.3);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+    .brand img { width: 54px; height: 54px; border-radius: 50%; object-fit: cover; border: 2px solid var(--teal); flex-shrink: 0; }
+    .brand h1 { margin: 0; font-size: 19px; }
+    .brand p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: #f1f5f9; padding: 4px; border-radius: 10px; margin-bottom: 16px; }
+    .tab { border: none; background: transparent; padding: 9px; border-radius: 8px; font-weight: 700; color: var(--muted); cursor: pointer; font-size: 13px; }
+    .tab.active { background: #fff; color: var(--navy); box-shadow: 0 1px 4px rgba(0,0,0,.1); }
+    label { display: block; font-size: 12px; font-weight: 600; color: #334155; margin: 10px 0 4px; }
+    input {
+      width: 100%; padding: 11px 12px; border: 1px solid var(--border); border-radius: 9px;
+      font-size: 14px; outline: none;
+    }
+    input:focus { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(15,118,110,.14); }
+    .btn {
+      width: 100%; border: none; border-radius: 9px; padding: 11px 14px; font-size: 14px;
+      font-weight: 700; cursor: pointer; margin-top: 12px;
+    }
+    .btn-primary { background: var(--teal); color: #fff; }
+    .btn-ok { background: var(--ok); color: #fff; }
+    .btn-outline { background: #fff; color: var(--navy); border: 1px solid var(--border); }
+    .btn-link { background: transparent; color: var(--teal); margin-top: 8px; padding: 6px; font-size: 12.5px; }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .pill { background: #f0fdfa; border: 1px solid #99f6e4; color: #115e59; padding: 10px 12px; border-radius: 10px; font-size: 12.5px; margin-bottom: 8px; }
+    .step-box { background: #f8fafc; border-left: 3px solid var(--accent); padding: 9px 11px; border-radius: 7px; font-size: 12.5px; margin: 8px 0; line-height: 1.5; }
+    .copy-row { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+    .copy-row code { flex: 1; background: #e2e8f0; padding: 6px 8px; border-radius: 6px; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .copy-btn { border: none; background: var(--navy); color: #fff; padding: 6px 10px; border-radius: 6px; font-size: 11.5px; cursor: pointer; font-weight: 600; }
+    .soc-item { width: 100%; text-align: left; border: 1px solid #e2e8f0; background: #f8fafc; border-radius: 9px; padding: 10px 12px; margin-top: 8px; cursor: pointer; }
+    .soc-item:hover { background: #f0fdfa; border-color: var(--teal); }
+    .hidden { display: none !important; }
+    .toast {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+      background: var(--navy); color: #fff; padding: 10px 18px; border-radius: 999px;
+      font-weight: 600; font-size: 13px; max-width: 92vw; text-align: center; z-index: 99;
+    }
+    .toast.ok { background: var(--ok); } .toast.err { background: var(--bad); }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    @media (max-width: 460px) { .grid-2 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div id="toast" class="toast hidden"></div>
+
+  <div class="card">
+    <div class="brand">
+      <img src="logo.jpg" alt="Trust Logo" onerror="this.style.display='none'" />
+      <div>
+        <h1>Sahakara ERP v7.0</h1>
+        <p>ಕಾಯಕವೇ ಕೈಲಾಸ - ಸೇವೆ ಮತ್ತು ಅಭಿವೃದ್ಧಿ</p>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button type="button" class="tab active" data-mode="existing">Existing Society</button>
+      <button type="button" class="tab" data-mode="new">New Society Setup</button>
+    </div>
+
+    <!-- ================= EXISTING SOCIETY ================= -->
+    <div id="pane-existing">
+
+      <!-- STEP A: SEARCH SOCIETY (Shown only if NOT saved in localStorage) -->
+      <div id="ex-search-box">
+        <label>Search Society (App ID / Email / Name)</label>
+        <input id="ex-query" placeholder="e.g. 10001 or society@gmail.com" />
+        <button type="button" id="btn-search-soc" class="btn btn-primary">Search Society</button>
+        <div id="ex-results"></div>
+      </div>
+
+      <!-- STEP B: SAVED SOCIETY -> MOBILE -> AUTO NAME/DESIGNATION -> PASS -->
+      <div id="ex-login-box" class="hidden">
+        <div class="pill" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <span id="ex-soc-badge"></span>
+          <button type="button" id="btn-change-soc" style="border:none;background:transparent;color:#ea580c;font-weight:700;cursor:pointer;font-size:11.5px;">Change</button>
+        </div>
+
+        <label>Mobile Number (10 digits)</label>
+        <input id="ex-mobile" maxlength="10" inputmode="numeric" placeholder="Enter registered mobile" />
+
+        <div id="ex-auto-info" class="pill hidden">
+          <div><b>Name:</b> <span id="ex-name">-</span></div>
+          <div><b>Designation:</b> <span id="ex-role">-</span></div>
+        </div>
+
+        <div id="ex-pass-box" class="hidden">
+          <label>Password</label>
+          <input id="ex-pass" type="password" placeholder="••••••" />
+          <button type="button" id="btn-login-pass" class="btn btn-ok">Login</button>
+          <button type="button" id="btn-open-forgot" class="btn btn-link">Reset / Forgot Password?</button>
+        </div>
+
+        <!-- FORGOT PASSWORD OTP FLOW -->
+        <div id="ex-forgot-box" class="hidden">
+          <div class="step-box">
+            Registered Email: <b id="ex-masked-email">am******@gmail.com</b>
+            <button type="button" id="btn-send-otp" class="btn btn-primary" style="margin-top:8px;">SEND OTP</button>
+          </div>
+          <div id="ex-otp-entry" class="hidden">
+            <label>6-Digit Email OTP</label>
+            <input id="ex-otp" maxlength="6" inputmode="numeric" placeholder="Enter OTP from Email" />
+            <label>New Password</label>
+            <input id="ex-new-pass" type="password" placeholder="Min 4 characters" />
+            <button type="button" id="btn-reset-pass" class="btn btn-ok">Reset Password &amp; Login</button>
+          </div>
+          <button type="button" id="btn-back-pass" class="btn btn-link">← Back to Password Login</button>
+        </div>
+      </div>
+
+      <!-- LOGGED-IN WELCOME CARD (Ready to link to Dashboard Menu!) -->
+      <div id="ex-welcome-box" class="hidden">
+        <div class="pill" id="ex-welcome-text"></div>
+        <button type="button" id="btn-logout-v7" class="btn btn-outline">Logout</button>
+      </div>
+    </div>
+
+    <!-- ================= NEW SOCIETY (3-STEP WIZARD) ================= -->
+    <div id="pane-new" class="hidden">
+      <div class="step-box">
+        <b>Step 1:</b> ನಿಮ್ಮ ಸ್ವಂತ Gmail ನಲ್ಲಿ <b>1 ಖಾಲಿ Google Sheet</b> ಕ್ರಿಯೇಟ್ ಮಾಡಿ. *(ನಿಮ್ಮ ಡೇಟಾಗೆ ನೀವೇ Owner!)*
+      </div>
+      <div class="step-box">
+        <b>Step 2:</b> ಆ ಶೀಟ್‌ನ <b>Share</b> ಒತ್ತಿ, ಕೆಳಗಿನ Trust Email ಗೆ <b>Editor</b> ಅನುಮತಿ ಕೊಡಿ:
+        <div class="copy-row">
+          <code id="ns-trust-email">Loading...</code>
+          <button type="button" id="btn-copy-trust" class="copy-btn">Copy</button>
+        </div>
+      </div>
+      <div class="step-box"><b>Step 3:</b> ಶೀಟ್ ಲಿಂಕ್ ಪೇಸ್ಟ್ ಮಾಡಿ <b>Setup</b> ಒತ್ತಿ — 19 ಬಣ್ಣಬಣ್ಣದ ಶೀಟ್‌ಗಳು ತಾನಾಗಿಯೇ ಸೃಷ್ಟಿಯಾಗುತ್ತವೆ!</div>
+
+      <form id="form-new-soc">
+        <label>Blank Google Sheet URL or ID *</label>
+        <input id="ns-sheet" required placeholder="https://docs.google.com/spreadsheets/d/..." />
+        <label>Society Name *</label>
+        <input id="ns-name" required placeholder="e.g. Anubandha Souharda Co-Op" />
+        <div class="grid-2">
+          <div><label>District</label><input id="ns-dist" placeholder="Vijayanagara" /></div>
+          <div><label>Taluk</label><input id="ns-taluk" placeholder="Hagaribommanahalli" /></div>
+        </div>
+        <div class="grid-2">
+          <div><label>Admin Name *</label><input id="ns-adm-name" required /></div>
+          <div><label>Admin Mobile *</label><input id="ns-adm-mob" maxlength="10" inputmode="numeric" required /></div>
+        </div>
+        <div class="grid-2">
+          <div><label>Admin Email (OTP) *</label><input id="ns-adm-email" type="email" required /></div>
+          <div><label>Initial Password *</label><input id="ns-adm-pass" type="password" value="1234" required /></div>
+        </div>
+        <button type="submit" id="btn-ns-submit" class="btn btn-ok">Setup My Society Spreadsheet</button>
+      </form>
+      <div id="ns-result" class="mt-8"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+      const API_URL = 'https://script.google.com/macros/s/AKfycbxqYTircE49ensJwr3ZwbgLJjrFjSgjlATsZtqHj_IrYe7XrCiUBy8ilV_7dx5Hy1cQ/exec';
+      const SOC_KEY = 'kt7_saved_society';
+      const TOK_KEY = 'kt7_session_token';
+
+      const $ = (id) => document.getElementById(id);
+      const esc = (v) => String(v || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+      let savedSoc = null;
+      let lastLookup = null;
+      try { savedSoc = JSON.parse(localStorage.getItem(SOC_KEY) || 'null'); } catch (e) {}
+
+      function toast(msg, type) {
+        const el = $('toast');
+        el.textContent = msg;
+        el.className = 'toast ' + (type === 'ok' ? 'ok' : (type === 'err' ? 'err' : ''));
+        el.classList.remove('hidden');
+        clearTimeout(toast._t);
+        toast._t = setTimeout(() => el.classList.add('hidden'), 3200);
+      }
+
+      async function api(action, ...args) {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action, args })
+        });
+        return await res.json();
+      }
+
+      // Tabs: Existing vs New Society
+      document.querySelectorAll('.tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          const m = btn.getAttribute('data-mode');
+          $('pane-existing').classList.toggle('hidden', m !== 'existing');
+          $('pane-new').classList.toggle('hidden', m !== 'new');
+          if (m === 'new') loadTrustEmail();
+        });
+      });
+
+      function showSavedSocietyLogin() {
+        if (!savedSoc) {
+          $('ex-search-box').classList.remove('hidden');
+          $('ex-login-box').classList.add('hidden');
+          return;
+        }
+        $('ex-search-box').classList.add('hidden');
+        $('ex-login-box').classList.remove('hidden');
+        $('ex-welcome-box').classList.add('hidden');
+        $('ex-soc-badge').innerHTML = `<b>${esc(savedSoc.societyName)}</b> <small>(#${esc(savedSoc.appId)})</small>`;
+      }
+
+      // Search Society
+      $('btn-search-soc').addEventListener('click', async () => {
+        const q = $('ex-query').value.trim();
+        if (!q) return toast('Enter App ID, Email, or Name', 'err');
+        const res = await api('searchSociety', q);
+        if (!res.ok) return toast(res.error || 'Not found', 'err');
+        const box = $('ex-results');
+        box.innerHTML = res.societies.map(s => `
+          <button type="button" class="soc-item" data-pick='${JSON.stringify(s).replace(/'/g,"&#39;")}'>
+            <b>${esc(s.societyName)}</b> (#${esc(s.appId)})<br>
+            <small style="color:#64748b;">${esc(s.district)} ${s.taluk ? '/ ' + esc(s.taluk) : ''}</small>
+          </button>
+        `).join('');
+        box.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => {
+          savedSoc = JSON.parse(b.getAttribute('data-pick'));
+          localStorage.setItem(SOC_KEY, JSON.stringify(savedSoc));
+          showSavedSocietyLogin();
+        }));
+      });
+
+      $('btn-change-soc').addEventListener('click', () => {
+        savedSoc = null;
+        localStorage.removeItem(SOC_KEY);
+        $('ex-mobile').value = '';
+        $('ex-auto-info').classList.add('hidden');
+        $('ex-pass-box').classList.add('hidden');
+        $('ex-forgot-box').classList.add('hidden');
+        showSavedSocietyLogin();
+      });
+
+      // Auto-lookup Name & Designation when 10-digit Mobile entered
+      $('ex-mobile').addEventListener('input', async () => {
+        const mob = $('ex-mobile').value.replace(/\D/g, '');
+        if (mob.length < 10 || !savedSoc) {
+          $('ex-auto-info').classList.add('hidden');
+          $('ex-pass-box').classList.add('hidden');
+          return;
+        }
+        const res = await api('lookupStaffByMobile', savedSoc.appId, mob);
+        if (!res.ok) {
+          $('ex-auto-info').classList.add('hidden');
+          $('ex-pass-box').classList.add('hidden');
+          return toast(res.error, 'err');
+        }
+        lastLookup = res;
+        $('ex-name').textContent = res.fullName;
+        $('ex-role').textContent = res.role;
+        $('ex-masked-email').textContent = res.maskedEmail || 'Not registered';
+        $('ex-auto-info').classList.remove('hidden');
+        $('ex-pass-box').classList.remove('hidden');
+        $('ex-forgot-box').classList.add('hidden');
+        $('ex-pass').focus();
+      });
+
+      // Password Login
+      $('btn-login-pass').addEventListener('click', async () => {
+        const pass = $('ex-pass').value.trim();
+        if (!savedSoc || !lastLookup || !pass) return toast('Enter Password', 'err');
+        const res = await api('loginWithPassword', savedSoc.appId, $('ex-mobile').value.trim(), pass);
+        if (!res.ok) return toast(res.error, 'err');
+        localStorage.setItem(TOK_KEY, res.sessionToken);
+        showWelcome(res.user);
+      });
+
+      // Forgot / Reset Password OTP
+      $('btn-open-forgot').addEventListener('click', () => {
+        $('ex-pass-box').classList.add('hidden');
+        $('ex-forgot-box').classList.remove('hidden');
+        $('ex-otp-entry').classList.add('hidden');
+      });
+      $('btn-back-pass').addEventListener('click', () => {
+        $('ex-forgot-box').classList.add('hidden');
+        $('ex-pass-box').classList.remove('hidden');
+      });
+      $('btn-send-otp').addEventListener('click', async () => {
+        const res = await api('sendForgotPasswordOtp', savedSoc.appId, $('ex-mobile').value.trim());
+        if (!res.ok) return toast(res.error, 'err');
+        $('ex-masked-email').textContent = res.maskedEmail;
+        $('ex-otp-entry').classList.remove('hidden');
+        toast('OTP sent to ' + res.maskedEmail, 'ok');
+      });
+      $('btn-reset-pass').addEventListener('click', async () => {
+        const res = await api('resetPasswordWithOtp', savedSoc.appId, $('ex-mobile').value.trim(), $('ex-otp').value.trim(), $('ex-new-pass').value.trim());
+        if (!res.ok) return toast(res.error, 'err');
+        localStorage.setItem(TOK_KEY, res.sessionToken);
+        toast('Password reset & logged in!', 'ok');
+        showWelcome(res.user);
+      });
+
+      function showWelcome(user) {
+        $('ex-login-box').classList.add('hidden');
+        $('ex-search-box').classList.add('hidden');
+        $('ex-welcome-box').classList.remove('hidden');
+        $('ex-welcome-text').innerHTML =
+          `✅ Logged in as <b>${esc(user.fullName)}</b> (${esc(user.role)})<br>` +
+          `<small>${esc(user.societyName)} • App #${esc(user.appId)}</small>`;
+      }
+
+      $('btn-logout-v7').addEventListener('click', async () => {
+        await api('logoutV7', localStorage.getItem(TOK_KEY) || '');
+        localStorage.removeItem(TOK_KEY);
+        $('ex-welcome-box').classList.add('hidden');
+        showSavedSocietyLogin();
+      });
+
+      // New Society Setup Wizard
+      async function loadTrustEmail() {
+        const res = await api('getSetupTrustEmail');
+        if (res.ok) $('ns-trust-email').textContent = res.trustEmail;
+      }
+      $('btn-copy-trust').addEventListener('click', () => {
+        navigator.clipboard.writeText($('ns-trust-email').textContent);
+        toast('Trust Email copied!', 'ok');
+      });
+      $('form-new-soc').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = $('btn-ns-submit');
+        btn.disabled = true; btn.textContent = 'Setting up 19 sheets...';
+        const res = await api('setupSocietyInExistingSheet', {
+          sheetUrlOrId: $('ns-sheet').value.trim(),
+          societyName: $('ns-name').value.trim(),
+          district: $('ns-dist').value.trim(),
+          taluk: $('ns-taluk').value.trim(),
+          adminName: $('ns-adm-name').value.trim(),
+          adminMobile: $('ns-adm-mob').value.trim(),
+          adminEmail: $('ns-adm-email').value.trim(),
+          adminPass: $('ns-adm-pass').value.trim()
+        });
+        btn.disabled = false; btn.textContent = 'Setup My Society Spreadsheet';
+        if (!res.ok) return toast(res.error, 'err');
+        savedSoc = { appId: res.appId, societyName: res.societyName };
+        localStorage.setItem(SOC_KEY, JSON.stringify(savedSoc));
+        $('ns-result').innerHTML =
+          `<div class="pill">✅ <b>${esc(res.societyName)}</b> Ready! App ID: <b>${esc(res.appId)}</b> • ` +
+          `<a href="${esc(res.sheetUrl)}" target="_blank">Open Your Sheet ↗</a></div>`;
+        toast('19 styled sheets created inside your own Sheet!', 'ok');
+      });
+
+      // Boot
+      showSavedSocietyLogin();
+      const tok = localStorage.getItem(TOK_KEY);
+      if (tok) {
+        api('verifySessionV7', tok).then(r => { if (r && r.ok) showWelcome(r.user); });
+      }
+    })();
+  </script>
+</body>
+</html>
