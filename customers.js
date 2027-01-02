@@ -1,107 +1,46 @@
-/* =========================================================================
- * Sahakara ERP v7.0 — MENU 2: CUSTOMERS & KYC (customers.js)
+/* =========================================================
+ * Sahakara ERP v7.0 — Menu 2: Customers & KYC
+ * File: customers.js (v3 — Locked Cascading Location Picker)
  * Features:
- *   - Smart Cache: Zero reload on tab switch; reloads ONLY on change / Refresh
- *   - Accepts initialTab ('list' | 'add' | 'approve') from Dashboard box clicks
- *   - Address Hierarchy + Auto Age Category + Profile Modal w/ Photo + Admin Edit
- * ========================================================================= */
-
+ *   - 3 Smart-Cached tabs: List, Add Customer, Approve Pending
+ *   - Locked District -> Taluk -> Panchayath/City -> Village/Ward
+ *   - DD/MM/YYYY -> Auto Age & Category (MINOR/YOUNG/ADULT/SENIOR)
+ *   - Google Drive Photo & Signature preview modal + Admin Edit
+ *   - Anti-double-click submit lock
+ * ========================================================= */
 (function () {
-  let activeTab = 'list';
-  let allCustomers = null; // In-memory cache
+  const cState = {
+    tab: 'list',
+    rows: [],
+    search: '',
+    loading: false,
+    pickerAdd: null,
+    pickerEdit: null
+  };
 
-  const CSS_ID = 'kt7-cust-styles';
-  function injectStyles() {
-    if (document.getElementById(CSS_ID)) return;
-    const s = document.createElement('style');
-    s.id = CSS_ID;
-    s.textContent = `
-      .c-tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; align-items:center; }
-      .c-tab { border:1px solid #cbd5e1; background:#fff; color:#334155; padding:8px 14px; border-radius:9px; font-size:13px; font-weight:700; cursor:pointer; }
-      .c-tab.active { background:#0f766e; color:#fff; border-color:#0f766e; }
-      .c-card { background:#fff; border:1px solid #e2e8f0; border-radius:12px; padding:16px; margin-bottom:14px; box-shadow:0 1px 3px rgba(15,23,42,.04); }
-      .c-sec-title { font-size:13px; font-weight:800; color:#0f766e; margin:14px 0 8px; padding-bottom:4px; border-bottom:1px solid #e2e8f0; text-transform:uppercase; letter-spacing:.03em; }
-      .c-grid { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; }
-      .c-grid-2 { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; }
-      @media(max-width:768px){ .c-grid, .c-grid-2 { grid-template-columns:1fr; } }
-      .c-lbl { display:block; font-size:11.5px; font-weight:700; color:#475569; margin-bottom:3px; }
-      .c-inp, .c-sel { width:100%; padding:9px 10px; border:1px solid #cbd5e1; border-radius:8px; font-size:13.5px; outline:none; background:#fff; }
-      .c-inp:focus, .c-sel:focus { border-color:#0f766e; box-shadow:0 0 0 3px rgba(15,118,110,.12); }
-      .c-btn { border:0; border-radius:8px; padding:10px 16px; font-size:13.5px; font-weight:700; cursor:pointer; }
-      .c-btn-pri { background:#0f766e; color:#fff; }
-      .c-btn-ok { background:#15803d; color:#fff; }
-      .c-btn-bad { background:#b91c1c; color:#fff; }
-      .c-btn-out { background:#fff; border:1px solid #cbd5e1; color:#334155; }
-      .c-badge { display:inline-block; font-size:11px; font-weight:800; padding:3px 9px; border-radius:999px; }
-      .cb-active { background:#dcfce7; color:#166534; }
-      .cb-pending { background:#fef3c7; color:#92400e; }
-      .cb-rejected { background:#fee2e2; color:#991b1b; }
-      .cb-senior { background:#fef3c7; color:#b45309; border:1px solid #f59e0b; }
-      .cb-young { background:#dbeafe; color:#1e40af; }
-      .cb-adult { background:#f1f5f9; color:#334155; }
-      .cb-minor { background:#f3e8ff; color:#6b21a8; }
-      .c-tbl-wrap { overflow-x:auto; }
-      .c-tbl { width:100%; border-collapse:collapse; font-size:13px; }
-      .c-tbl th { background:#f8fafc; text-align:left; padding:10px 9px; border-bottom:1.5px solid #e2e8f0; font-size:11.5px; color:#475569; white-space:nowrap; }
-      .c-tbl td { padding:9px; border-bottom:1px solid #f1f5f9; vertical-align:middle; }
-      .c-tbl tr.c-row { cursor:pointer; transition:.1s; }
-      .c-tbl tr.c-row:hover { background:#f0fdfa; }
-      .c-ava { width:36px; height:36px; border-radius:50%; object-fit:cover; background:#0f766e; color:#fff; display:inline-flex; align-items:center; justify-content:center; font-weight:800; font-size:13px; flex-shrink:0; }
-      .c-msg { padding:10px 12px; border-radius:8px; font-size:13px; margin-top:10px; }
-      .c-msg-ok { background:#ecfdf5; color:#065f46; border:1px solid #6ee7b7; }
-      .c-msg-err { background:#fef2f2; color:#991b1b; border:1px solid #fecaca; }
-      .c-modal-bg { position:fixed; inset:0; background:rgba(15,23,42,.55); z-index:100; display:flex; align-items:center; justify-content:center; padding:14px; }
-      .c-modal { width:100%; max-width:680px; max-height:90vh; overflow-y:auto; background:#fff; border-radius:16px; box-shadow:0 24px 60px rgba(0,0,0,.35); padding:20px; }
-      .c-prof-head { display:flex; gap:16px; align-items:center; flex-wrap:wrap; background:linear-gradient(135deg,#0f766e,#115e59); color:#fff; border-radius:12px; padding:16px; margin-bottom:14px; }
-      .c-prof-photo { width:92px; height:92px; border-radius:12px; object-fit:cover; border:3px solid #fff; background:#134e4a; color:#fff; display:flex; align-items:center; justify-content:center; font-size:30px; font-weight:800; flex-shrink:0; }
-      .c-kv { display:grid; grid-template-columns:1fr 1fr; gap:8px 14px; font-size:13px; }
-      @media(max-width:520px){ .c-kv { grid-template-columns:1fr; } }
-      .c-kv div b { color:#64748b; display:block; font-size:11px; text-transform:uppercase; }
-    `;
-    document.head.appendChild(s);
+  function esc(v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
-  function markChanged() {
-    if (window.kt7MarkDirty) {
-      window.kt7MarkDirty('customers');
-      window.kt7MarkDirty('dashboard');
-    }
+  function toDriveThumb(url) {
+    if (!url) return '';
+    const s = String(url).trim();
+    const m = s.match(/\/d\/([a-zA-Z0-9_-]{15,})/) || s.match(/[?&]id=([a-zA-Z0-9_-]{15,})/);
+    return m ? `https://drive.google.com/thumbnail?id=${m[1]}&sz=w400` : s;
   }
 
-  async function ensureCache(force) {
-    const dirty = window.kt7IsDirty ? window.kt7IsDirty('customers') : true;
-    if (!force && allCustomers && !dirty) return allCustomers;
-    const res = await window.kt7Api('listCustomersV7', { status: 'ALL', query: '' });
-    if (!res) return allCustomers || [];
-    allCustomers = res.customers || [];
-    if (window.kt7ClearDirty) window.kt7ClearDirty('customers');
-    return allCustomers;
-  }
-
-  function driveImgUrl(url) {
-    const s = String(url || '').trim();
-    if (!s) return '';
-    const m = s.match(/\/d\/([a-zA-Z0-9-_]{20,})/) || s.match(/[?&]id=([a-zA-Z0-9-_]{20,})/);
-    if (m) return 'https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w400';
-    return s;
-  }
-
-  function initials(name) {
-    const parts = String(name || 'C').trim().split(/\s+/);
-    return ((parts[0] || 'C')[0] + (parts[1] ? parts[1][0] : '')).toUpperCase();
-  }
-
-  function calcAgeFromDob(dobStr) {
-    const m = String(dobStr || '').trim().match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  function calcAgeCategory(dobStr) {
+    const m = String(dobStr || '').trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
     if (!m) return { age: '', category: '' };
     const d = parseInt(m[1], 10), mo = parseInt(m[2], 10) - 1, y = parseInt(m[3], 10);
     const dob = new Date(y, mo, d);
     if (isNaN(dob.getTime())) return { age: '', category: '' };
     const now = new Date();
     let age = now.getFullYear() - dob.getFullYear();
-    const mm = now.getMonth() - dob.getMonth();
-    if (mm < 0 || (mm === 0 && now.getDate() < dob.getDate())) age--;
-    if (age < 0 || age > 130) return { age: '', category: '' };
+    const md = now.getMonth() - dob.getMonth();
+    if (md < 0 || (md === 0 && now.getDate() < dob.getDate())) age--;
     let category = 'ADULT';
     if (age < 18) category = 'MINOR';
     else if (age <= 35) category = 'YOUNG';
@@ -109,401 +48,406 @@
     return { age, category };
   }
 
-  function ageBadge(age, cat) {
-    if (!cat && age === '') return '-';
-    const cls = cat === 'SENIOR CITIZEN' ? 'cb-senior' : (cat === 'YOUNG' ? 'cb-young' : (cat === 'MINOR' ? 'cb-minor' : 'cb-adult'));
-    const txt = (age !== '' && age !== undefined ? age + ' yrs • ' : '') + (cat || '');
-    return `<span class="c-badge ${cls}">${txt}</span>`;
+  function badgeColor(cat) {
+    const c = String(cat || '').toUpperCase();
+    if (c.includes('SENIOR')) return 'background:#fef3c7;color:#92400e;border:1px solid #fcd34d;';
+    if (c === 'MINOR') return 'background:#fce7f3;color:#9d174d;border:1px solid #f9a8d4;';
+    if (c === 'YOUNG') return 'background:#dbeafe;color:#1e40af;border:1px solid #93c5fd;';
+    return 'background:#dcfce7;color:#166534;border:1px solid #86efac;';
   }
 
-  function statusBadge(st) {
-    const u = String(st || 'PENDING').toUpperCase();
-    const cls = u === 'ACTIVE' ? 'cb-active' : (u === 'REJECTED' ? 'cb-rejected' : 'cb-pending');
-    return `<span class="c-badge ${cls}">${u}</span>`;
+  function isAdminRole() {
+    const r = String((window.kt7User || {}).role || '').toUpperCase();
+    return ['SUPER_ADMIN', 'STATE_ADMIN', 'DISTRICT_ADMIN', 'ADMIN', 'MANAGER', 'TALUK_MANAGER', 'PRESIDENT'].includes(r);
   }
 
-  function maskAadhaar(a) {
-    const s = String(a || '').replace(/\D/g, '');
-    return s.length === 12 ? ('XXXX-XXXX-' + s.slice(8)) : (s || '-');
+  async function fetchCustomers(force) {
+    const dirty = window.kt7IsDirty ? window.kt7IsDirty('customers') : true;
+    if (!force && cState.rows.length && !dirty) return;
+    cState.loading = true;
+    try {
+      const res = await window.kt7Api('listCustomersV7', {});
+      cState.rows = res.customers || res.rows || res.data || [];
+      if (window.kt7ClearDirty) window.kt7ClearDirty('customers');
+    } finally {
+      cState.loading = false;
+    }
   }
 
-  function isAdminUser() {
-    const s = window.kt7GetSession && window.kt7GetSession();
-    const r = String((s && s.user && s.user.role) || '').toUpperCase();
-    return r.indexOf('ADMIN') >= 0 || r.indexOf('MANAGER') >= 0 || r.indexOf('PRESIDENT') >= 0;
-  }
+  function renderHeader(root) {
+    const pendingCount = cState.rows.filter(r => String(r.Status || r.status || '').toUpperCase() === 'PENDING').length;
+    const btn = (id, label) => {
+      const active = cState.tab === id;
+      return `<button type="button" data-ctab="${id}"
+        style="padding:8px 14px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;
+        border:1px solid ${active ? '#0f766e' : '#cbd5e1'};
+        background:${active ? '#0f766e' : '#fff'};color:${active ? '#fff' : '#334155'};">${label}</button>`;
+    };
 
-  function renderFrame() {
-    const pendingCount = allCustomers ? allCustomers.filter((c) => c.status === 'PENDING').length : 0;
-    const root = document.getElementById('app-content');
     root.innerHTML = `
-      <div class="dash-head">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
         <div>
-          <h1>Customers &amp; KYC</h1>
-          <small>District → Taluk → Panchayath/City → Village/Ward • Auto Age Category</small>
+          <h2 style="margin:0;font-size:20px;color:#0f172a;">Customers & KYC</h2>
+          <div style="font-size:12px;color:#64748b;">Locked Location Hierarchy • Drive Photo/Signature • Auto Age Category</div>
         </div>
-        <button type="button" id="cu-btn-refresh" class="btn-refresh">↻ Refresh</button>
+        <button type="button" id="cust-refresh-btn"
+          style="padding:7px 12px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;font-size:12px;cursor:pointer;">↻ Refresh</button>
       </div>
-      <div class="c-tabs">
-        <button type="button" class="c-tab ${activeTab === 'list' ? 'active' : ''}" data-ct="list">📋 Customers List</button>
-        <button type="button" class="c-tab ${activeTab === 'add' ? 'active' : ''}" data-ct="add">➕ Add Customer</button>
-        <button type="button" class="c-tab ${activeTab === 'approve' ? 'active' : ''}" data-ct="approve">✅ Approve Pending${pendingCount ? ' (' + pendingCount + ')' : ''}</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
+        ${btn('list', `📋 Customers List (${cState.rows.length})`)}
+        ${btn('add', '➕ Add Customer')}
+        ${isAdminRole() ? btn('approve', `✅ Approve Pending (${pendingCount})`) : ''}
       </div>
-      <div id="cust-tab-body"></div>
-    `;
-    document.getElementById('cu-btn-refresh').onclick = async () => {
-      try {
-        await ensureCache(true);
-        renderFrame();
-      } catch (err) {
-        document.getElementById('cust-tab-body').innerHTML = `<div class="c-msg c-msg-err">❌ ${err.message}</div>`;
-      }
-    };
-    root.querySelectorAll('.c-tab').forEach((b) => {
-      b.onclick = () => { activeTab = b.dataset.ct; renderFrame(); };
+      <div id="cust-tab-body"></div>`;
+
+    root.querySelectorAll('[data-ctab]').forEach(b => {
+      b.onclick = () => { cState.tab = b.dataset.ctab; renderBody(root); };
     });
-    if (activeTab === 'add') renderAddTab();
-    else if (activeTab === 'approve') renderApproveTab();
-    else renderListTab();
-  }
-
-  /* ---- TAB 1: ADD CUSTOMER ---- */
-  function renderAddTab() {
-    const body = document.getElementById('cust-tab-body');
-    body.innerHTML = `
-      <form id="form-add-cust" class="c-card">
-        <div class="c-sec-title" style="margin-top:0;">Basic Details</div>
-        <div class="c-grid">
-          <div><label class="c-lbl">Full Name *</label><input class="c-inp" id="cu-name" required placeholder="Full Name" /></div>
-          <div><label class="c-lbl">Father / Spouse Name</label><input class="c-inp" id="cu-guard" placeholder="Father / Husband Name" /></div>
-          <div><label class="c-lbl">Mobile Number *</label><input class="c-inp" id="cu-mob" required maxlength="10" inputmode="numeric" placeholder="10-digit mobile" /></div>
-          <div><label class="c-lbl">Email</label><input class="c-inp" id="cu-email" type="email" placeholder="Optional" /></div>
-          <div>
-            <label class="c-lbl">DOB (DD/MM/YYYY) *</label>
-            <input class="c-inp" id="cu-dob" required placeholder="e.g. 15/08/1962" />
-            <div id="cu-age-preview" style="margin-top:4px;font-size:12px;color:#64748b;">Auto Age &amp; Category</div>
-          </div>
-          <div><label class="c-lbl">Gender</label>
-            <select class="c-sel" id="cu-gen"><option value="Male">Male</option><option value="Female">Female</option><option value="Other">Other</option></select>
-          </div>
-        </div>
-
-        <div class="c-sec-title">Address Hierarchy (Important)</div>
-        <div class="c-grid">
-          <div><label class="c-lbl">District *</label><input class="c-inp" id="cu-dist" required value="Vijayanagara" /></div>
-          <div><label class="c-lbl">Taluk *</label><input class="c-inp" id="cu-taluk" required value="Hagaribommanahalli" /></div>
-          <div><label class="c-lbl">Panchayath / City *</label><input class="c-inp" id="cu-panch" required placeholder="Gram Panchayath / Town / City" /></div>
-          <div><label class="c-lbl">Village / Ward *</label><input class="c-inp" id="cu-vill" required placeholder="Village Name / Ward No." /></div>
-          <div><label class="c-lbl">House / Street</label><input class="c-inp" id="cu-addr" placeholder="Optional" /></div>
-          <div><label class="c-lbl">PIN Code</label><input class="c-inp" id="cu-pin" maxlength="6" inputmode="numeric" placeholder="e.g. 583212" /></div>
-        </div>
-
-        <div class="c-sec-title">KYC &amp; Society Drive Photos (0 Trust Storage)</div>
-        <div class="c-grid-2">
-          <div><label class="c-lbl">Aadhaar (12 digits)</label><input class="c-inp" id="cu-aadh" maxlength="12" inputmode="numeric" placeholder="12-digit Aadhaar" /></div>
-          <div><label class="c-lbl">PAN</label><input class="c-inp" id="cu-pan" maxlength="10" placeholder="ABCDE1234F" /></div>
-          <div><label class="c-lbl">Photo URL (Society Drive Link)</label><input class="c-inp" id="cu-photo" placeholder="https://drive.google.com/file/d/..." /></div>
-          <div><label class="c-lbl">Signature URL (Society Drive Link)</label><input class="c-inp" id="cu-sign" placeholder="https://drive.google.com/file/d/..." /></div>
-        </div>
-
-        <div class="c-sec-title">Nominee Details</div>
-        <div class="c-grid">
-          <div><label class="c-lbl">Nominee Name</label><input class="c-inp" id="cu-nname" placeholder="Full Name" /></div>
-          <div><label class="c-lbl">Relation</label><input class="c-inp" id="cu-nrel" placeholder="Wife / Son / Daughter" /></div>
-          <div><label class="c-lbl">Nominee Phone</label><input class="c-inp" id="cu-nph" maxlength="10" inputmode="numeric" placeholder="10-digit phone" /></div>
-        </div>
-
-        <div style="margin-top:14px;">
-          <button type="submit" id="btn-save-cust" class="c-btn c-btn-pri">Submit for Approval (PENDING)</button>
-        </div>
-        <div id="cu-msg"></div>
-      </form>
-    `;
-
-    const dobInp = document.getElementById('cu-dob');
-    dobInp.addEventListener('input', () => {
-      const info = calcAgeFromDob(dobInp.value);
-      document.getElementById('cu-age-preview').innerHTML = info.category ? ageBadge(info.age, info.category) : 'Format: DD/MM/YYYY';
-    });
-
-    document.getElementById('form-add-cust').onsubmit = async (e) => {
-      e.preventDefault();
-      const btn = document.getElementById('btn-save-cust');
-      btn.disabled = true; btn.textContent = 'Saving...';
-      const msgBox = document.getElementById('cu-msg');
-      msgBox.innerHTML = '';
-      try {
-        const res = await window.kt7Api('saveCustomerV7', {
-          fullName: document.getElementById('cu-name').value.trim(),
-          guardianName: document.getElementById('cu-guard').value.trim(),
-          mobile: document.getElementById('cu-mob').value.trim(),
-          email: document.getElementById('cu-email').value.trim(),
-          dob: document.getElementById('cu-dob').value.trim(),
-          gender: document.getElementById('cu-gen').value,
-          district: document.getElementById('cu-dist').value.trim(),
-          taluk: document.getElementById('cu-taluk').value.trim(),
-          panchayathCity: document.getElementById('cu-panch').value.trim(),
-          villageWard: document.getElementById('cu-vill').value.trim(),
-          addressLine: document.getElementById('cu-addr').value.trim(),
-          pin: document.getElementById('cu-pin').value.trim(),
-          aadhaar: document.getElementById('cu-aadh').value.trim(),
-          pan: document.getElementById('cu-pan').value.trim(),
-          photoUrl: document.getElementById('cu-photo').value.trim(),
-          signatureUrl: document.getElementById('cu-sign').value.trim(),
-          nomineeName: document.getElementById('cu-nname').value.trim(),
-          nomineeRelation: document.getElementById('cu-nrel').value.trim(),
-          nomineePhone: document.getElementById('cu-nph').value.trim()
-        });
-        if (res) {
-          markChanged();
-          msgBox.innerHTML = `<div class="c-msg c-msg-ok">✅ Customer <b>${res.customerId}</b> saved as <b>PENDING</b>! Now go to <b>Approve Pending</b> tab.</div>`;
-          e.target.reset();
-          document.getElementById('cu-age-preview').textContent = 'Auto Age & Category';
-        }
-      } catch (err) {
-        msgBox.innerHTML = `<div class="c-msg c-msg-err">❌ ${err.message}</div>`;
-      } finally {
-        btn.disabled = false; btn.textContent = 'Submit for Approval (PENDING)';
-      }
+    root.querySelector('#cust-refresh-btn').onclick = async () => {
+      await fetchCustomers(true);
+      if (window.kt7LocPicker) await window.kt7LocPicker.loadLocations(true);
+      renderHeader(root);
+      renderBody(root);
     };
   }
 
-  /* ---- TAB 2: CUSTOMERS LIST (INSTANT LOCAL FILTER) ---- */
-  async function renderListTab() {
-    const body = document.getElementById('cust-tab-body');
-    body.innerHTML = `
-      <div class="c-card">
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-          <input class="c-inp" id="cl-q" style="flex:1;min-width:190px;" placeholder="Instant search ID / Name / Mobile / Village / Ward..." />
-          <select class="c-sel" id="cl-st" style="width:150px;">
-            <option value="ALL">ALL Status</option>
-            <option value="ACTIVE">ACTIVE</option>
-            <option value="PENDING">PENDING</option>
-            <option value="REJECTED">REJECTED</option>
-          </select>
-        </div>
-        <div id="cl-wrap">⏳ Loading customers...</div>
-      </div>
-    `;
+  function renderList(body) {
+    const q = cState.search.trim().toLowerCase();
+    const filtered = cState.rows.filter(r => {
+      if (!q) return true;
+      return [
+        r.Customer_ID || r.customer_id,
+        r.Full_Name || r.full_name || r.Name,
+        r.Mobile || r.mobile,
+        r.District || r.district,
+        r.Taluk || r.taluk,
+        r.Panchayath_City || r.panchayath_city,
+        r.Village_Ward || r.village_ward
+      ].some(x => String(x || '').toLowerCase().includes(q));
+    });
 
-    const drawTable = (list) => {
-      const wrap = document.getElementById('cl-wrap');
-      const q = document.getElementById('cl-q').value.trim().toLowerCase();
-      const st = document.getElementById('cl-st').value;
-      const filtered = list.filter((c) => {
-        if (st !== 'ALL' && c.status !== st) return false;
-        if (!q) return true;
-        return [c.customerId, c.fullName, c.mobile, c.villageWard, c.panchayathCity, c.taluk, c.district].join(' ').toLowerCase().indexOf(q) >= 0;
-      });
-      if (!filtered.length) {
-        wrap.innerHTML = '<div style="padding:14px;color:#64748b;">No matching customers found.</div>';
-        return;
-      }
-      wrap.innerHTML = `
-        <div class="c-tbl-wrap">
-          <table class="c-tbl">
-            <thead><tr><th>Member</th><th>Mobile</th><th>Panchayath / City • Village / Ward</th><th>Age / Category</th><th>Status</th></tr></thead>
+    body.innerHTML = `
+      <div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;">
+        <input id="cust-search" type="text" value="${esc(cState.search)}"
+          placeholder="Search ID, Name, Mobile, Village, Panchayath, Taluk..."
+          style="width:100%;max-width:440px;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;margin-bottom:12px;box-sizing:border-box;">
+        <div style="overflow-x:auto;">
+          <table style="width:100%;border-collapse:collapse;font-size:13px;">
+            <thead>
+              <tr style="background:#f8fafc;text-align:left;color:#475569;">
+                <th style="padding:9px;border-bottom:1px solid #e2e8f0;">ID / Name</th>
+                <th style="padding:9px;border-bottom:1px solid #e2e8f0;">Mobile</th>
+                <th style="padding:9px;border-bottom:1px solid #e2e8f0;">Location</th>
+                <th style="padding:9px;border-bottom:1px solid #e2e8f0;">Age / Category</th>
+                <th style="padding:9px;border-bottom:1px solid #e2e8f0;">Status</th>
+              </tr>
+            </thead>
             <tbody>
-              ${filtered.map((c, idx) => {
-                const p = driveImgUrl(c.photoUrl);
-                const av = p ? `<img class="c-ava" src="${p}" onerror="this.style.display='none'" />` : `<span class="c-ava">${initials(c.fullName)}</span>`;
-                return `<tr class="c-row" data-idx="${idx}">
-                  <td><div style="display:flex;align-items:center;gap:9px;">${av}<div><b>${c.fullName}</b><br><small style="color:#64748b;">${c.customerId}</small></div></div></td>
-                  <td>${c.mobile}</td>
-                  <td><b>${c.villageWard || '-'}</b><br><small style="color:#64748b;">${c.panchayathCity || '-'}, ${c.taluk || ''}</small></td>
-                  <td>${ageBadge(c.age, c.ageCategory)}</td>
-                  <td>${statusBadge(c.status)}</td>
+              ${filtered.length ? filtered.map(r => {
+                const cid = r.Customer_ID || r.customer_id || '';
+                const name = r.Full_Name || r.full_name || r.Name || '';
+                const mob = r.Mobile || r.mobile || '';
+                const loc = [r.Village_Ward || r.village_ward, r.Panchayath_City || r.panchayath_city, r.Taluk || r.taluk, r.District || r.district].filter(Boolean).join(', ');
+                const dob = r.DOB || r.dob || '';
+                const calc = calcAgeCategory(dob);
+                const age = r.Age || r.age || calc.age;
+                const cat = r.Category || r.category || calc.category;
+                const st = String(r.Status || r.status || 'PENDING').toUpperCase();
+                return `<tr data-cid="${esc(cid)}" style="cursor:pointer;border-bottom:1px solid #f1f5f9;">
+                  <td style="padding:9px;"><strong>${esc(name)}</strong><div style="font-size:11px;color:#64748b;">${esc(cid)}</div></td>
+                  <td style="padding:9px;">${esc(mob)}</td>
+                  <td style="padding:9px;">${esc(loc || '-')}</td>
+                  <td style="padding:9px;">${age ? esc(age) + ' yrs ' : ''}<span style="padding:2px 7px;border-radius:99px;font-size:11px;font-weight:700;${badgeColor(cat)}">${esc(cat || '-')}</span></td>
+                  <td style="padding:9px;"><span style="padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;background:${st==='ACTIVE'?'#dcfce7':'#fef3c7'};color:${st==='ACTIVE'?'#166534':'#92400e'};">${esc(st)}</span></td>
                 </tr>`;
-              }).join('')}
+              }).join('') : `<tr><td colspan="5" style="padding:20px;text-align:center;color:#64748b;">No customers found.</td></tr>`}
             </tbody>
           </table>
         </div>
-      `;
-      wrap.querySelectorAll('tr.c-row').forEach((tr) => {
-        tr.onclick = () => openProfileModal(filtered[Number(tr.dataset.idx)], false);
-      });
+      </div>`;
+
+    const si = body.querySelector('#cust-search');
+    si.oninput = (e) => {
+      cState.search = e.target.value;
+      renderList(body);
+      const again = body.querySelector('#cust-search');
+      if (again) { again.focus(); again.setSelectionRange(cState.search.length, cState.search.length); }
     };
 
-    try {
-      const list = await ensureCache(false);
-      drawTable(list);
-      document.getElementById('cl-q').addEventListener('input', () => drawTable(allCustomers || []));
-      document.getElementById('cl-st').addEventListener('change', () => drawTable(allCustomers || []));
-    } catch (err) {
-      document.getElementById('cl-wrap').innerHTML = `<div class="c-msg c-msg-err">❌ ${err.message}</div>`;
-    }
+    body.querySelectorAll('tr[data-cid]').forEach(tr => {
+      tr.onclick = () => {
+        const rec = cState.rows.find(x => (x.Customer_ID || x.customer_id) === tr.dataset.cid);
+        if (rec) openProfileModal(rec);
+      };
+    });
   }
 
-  /* ---- TAB 3: APPROVE PENDING (FROM CACHE) ---- */
-  async function renderApproveTab() {
-    const body = document.getElementById('cust-tab-body');
-    body.innerHTML = `<div class="c-card" id="ap-wrap">⏳ Loading pending approvals...</div>`;
-    try {
-      const list = await ensureCache(false);
-      const pending = list.filter((c) => c.status === 'PENDING');
-      const wrap = document.getElementById('ap-wrap');
-      if (!pending.length) {
-        wrap.innerHTML = '<div style="padding:10px;color:#15803d;font-weight:700;">✅ No pending customer approvals!</div>';
+  async function renderAddForm(body, root) {
+    const inpStyle = 'width:100%;padding:9px;border:1px solid #cbd5e1;border-radius:8px;box-sizing:border-box;font-size:13px;';
+    const lblStyle = 'display:block;font-size:12px;font-weight:600;color:#334155;margin-bottom:4px;';
+
+    body.innerHTML = `
+      <form id="cust-add-form" style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:18px;">
+        <div style="font-size:14px;font-weight:700;color:#0f766e;margin-bottom:12px;">NEW CUSTOMER REGISTRATION (SUBMITS AS PENDING)</div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:14px;">
+          <div><label style="${lblStyle}">Full Name *</label><input name="full_name" required style="${inpStyle}"></div>
+          <div><label style="${lblStyle}">Mobile *</label><input name="mobile" required maxlength="10" pattern="\\d{10}" style="${inpStyle}"></div>
+          <div>
+            <label style="${lblStyle}">DOB (DD/MM/YYYY) *</label>
+            <input name="dob" id="c-dob" required placeholder="DD/MM/YYYY" style="${inpStyle}">
+            <div id="c-age-preview" style="font-size:11px;margin-top:4px;color:#475569;"></div>
+          </div>
+          <div>
+            <label style="${lblStyle}">Gender</label>
+            <select name="gender" style="${inpStyle}">
+              <option value="Male">Male</option><option value="Female">Female</option><option value="Other">Other</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;padding:12px;margin-bottom:14px;">
+          <div style="font-size:12px;font-weight:700;color:#0f766e;margin-bottom:8px;">📍 LOCKED LOCATION (NO MANUAL SPELLING ERRORS)</div>
+          <div id="cust-loc-mount"></div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:14px;">
+          <div><label style="${lblStyle}">Address Line / House No.</label><input name="address_line" style="${inpStyle}"></div>
+          <div><label style="${lblStyle}">PIN Code</label><input name="pin_code" maxlength="6" style="${inpStyle}"></div>
+          <div><label style="${lblStyle}">Aadhaar No.</label><input name="aadhaar" maxlength="12" style="${inpStyle}"></div>
+          <div><label style="${lblStyle}">PAN No.</label><input name="pan" maxlength="10" style="${inpStyle}"></div>
+          <div><label style="${lblStyle}">Nominee Name</label><input name="nominee_name" style="${inpStyle}"></div>
+          <div><label style="${lblStyle}">Nominee Relation</label><input name="nominee_relation" style="${inpStyle}"></div>
+          <div><label style="${lblStyle}">Photo (Drive Share URL)</label><input name="photo_url" placeholder="https://drive.google.com/..." style="${inpStyle}"></div>
+          <div><label style="${lblStyle}">Signature (Drive Share URL)</label><input name="signature_url" placeholder="https://drive.google.com/..." style="${inpStyle}"></div>
+        </div>
+
+        <div id="cust-add-msg" style="font-size:13px;margin-bottom:10px;"></div>
+        <button type="submit" id="cust-save-btn"
+          style="padding:10px 20px;border:none;border-radius:8px;background:#0f766e;color:#fff;font-weight:700;cursor:pointer;">Submit Customer (PENDING)</button>
+      </form>`;
+
+    // Mount locked cascading dropdowns
+    if (window.kt7LocPicker) {
+      cState.pickerAdd = await window.kt7LocPicker.mount('#cust-loc-mount', {
+        prefix: 'c_add_loc',
+        required: true,
+        allowQuickAdd: true
+      });
+    } else {
+      body.querySelector('#cust-loc-mount').innerHTML =
+        `<div style="color:#b91c1c;font-size:12px;">locations-ui.js is not loaded in app.html yet.</div>`;
+    }
+
+    const dobEl = body.querySelector('#c-dob');
+    const agePrev = body.querySelector('#c-age-preview');
+    dobEl.oninput = () => {
+      const c = calcAgeCategory(dobEl.value);
+      agePrev.innerHTML = c.age !== ''
+        ? `Age: <b>${c.age} yrs</b> • <span style="padding:1px 6px;border-radius:99px;font-weight:700;${badgeColor(c.category)}">${esc(c.category)}</span>`
+        : '';
+    };
+
+    const form = body.querySelector('#cust-add-form');
+    const btn = body.querySelector('#cust-save-btn');
+    const msg = body.querySelector('#cust-add-msg');
+
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const loc = cState.pickerAdd ? cState.pickerAdd.getValues() : {};
+      if (!loc.district || !loc.taluk || !loc.panchayath_city || !loc.village_ward) {
+        msg.style.color = '#b91c1c';
+        msg.textContent = 'Please select District, Taluk, Panchayath/City & Village/Ward from dropdown.';
         return;
       }
-      wrap.innerHTML = pending.map((c, i) => `
-        <div style="border:1px solid #e2e8f0;border-radius:10px;padding:12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-          <div>
-            <b>${c.fullName}</b> <small style="color:#64748b;">(${c.customerId})</small> ${ageBadge(c.age, c.ageCategory)}<br>
-            <small>📞 ${c.mobile} • 📍 ${c.villageWard}, ${c.panchayathCity}, ${c.taluk}</small>
-          </div>
-          <button type="button" class="c-btn c-btn-pri" data-ap="${i}">View &amp; Approve</button>
-        </div>
-      `).join('');
-      wrap.querySelectorAll('[data-ap]').forEach((b) => {
-        b.onclick = () => openProfileModal(pending[Number(b.dataset.ap)], true);
-      });
-    } catch (err) {
-      document.getElementById('ap-wrap').innerHTML = `<div class="c-msg c-msg-err">❌ ${err.message}</div>`;
-    }
+
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
+      msg.textContent = '';
+
+      try {
+        const fd = new FormData(form);
+        const calc = calcAgeCategory(fd.get('dob'));
+        const payload = {
+          full_name: String(fd.get('full_name') || '').trim(),
+          mobile: String(fd.get('mobile') || '').trim(),
+          dob: String(fd.get('dob') || '').trim(),
+          age: calc.age,
+          category: calc.category,
+          gender: fd.get('gender') || '',
+          district: loc.district,
+          taluk: loc.taluk,
+          panchayath_city: loc.panchayath_city,
+          village_ward: loc.village_ward,
+          address_line: String(fd.get('address_line') || '').trim(),
+          pin_code: String(fd.get('pin_code') || '').trim(),
+          aadhaar: String(fd.get('aadhaar') || '').trim(),
+          pan: String(fd.get('pan') || '').trim().toUpperCase(),
+          nominee_name: String(fd.get('nominee_name') || '').trim(),
+          nominee_relation: String(fd.get('nominee_relation') || '').trim(),
+          photo_url: String(fd.get('photo_url') || '').trim(),
+          signature_url: String(fd.get('signature_url') || '').trim()
+        };
+
+        const res = await window.kt7Api('saveCustomerV7', payload);
+        if (res && res.ok === false) throw new Error(res.message || res.error || 'Save failed');
+
+        if (window.kt7MarkDirty) {
+          window.kt7MarkDirty('customers');
+          window.kt7MarkDirty('dashboard');
+        }
+        await fetchCustomers(true);
+        cState.tab = 'list';
+        renderHeader(root);
+        renderBody(root);
+      } catch (err) {
+        msg.style.color = '#b91c1c';
+        msg.textContent = err.message || String(err);
+        btn.disabled = false;
+        btn.textContent = 'Submit Customer (PENDING)';
+      }
+    };
   }
 
-  /* ---- FULL PROFILE VIEW + ADMIN EDIT + APPROVE MODAL ---- */
-  function openProfileModal(c, showApproveControls) {
-    const old = document.getElementById('kt7-prof-modal');
-    if (old) old.remove();
+  function renderApprove(body, root) {
+    const pending = cState.rows.filter(r => String(r.Status || r.status || '').toUpperCase() === 'PENDING');
+    if (!pending.length) {
+      body.innerHTML = `<div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:24px;text-align:center;color:#64748b;">No pending customers.</div>`;
+      return;
+    }
 
-    const bg = document.createElement('div');
-    bg.id = 'kt7-prof-modal';
-    bg.className = 'c-modal-bg';
-    const photoSrc = driveImgUrl(c.photoUrl);
-    const signSrc = driveImgUrl(c.signatureUrl);
-    const canEdit = isAdminUser();
-
-    bg.innerHTML = `
-      <div class="c-modal">
-        <div class="c-prof-head">
-          ${photoSrc
-            ? `<img class="c-prof-photo" src="${photoSrc}" onerror="this.outerHTML='<div class=c-prof-photo>${initials(c.fullName)}</div>'" />`
-            : `<div class="c-prof-photo">${initials(c.fullName)}</div>`}
-          <div style="flex:1;min-width:180px;">
-            <div style="font-size:19px;font-weight:800;">${c.fullName}</div>
-            <div style="font-size:12.5px;opacity:.9;margin:3px 0 6px;">${c.customerId} • 📞 ${c.mobile}</div>
-            ${statusBadge(c.status)} ${ageBadge(c.age, c.ageCategory)}
-          </div>
-          <button type="button" id="pm-close" class="c-btn c-btn-out" style="padding:6px 11px;">✕</button>
+    body.innerHTML = pending.map(r => {
+      const cid = r.Customer_ID || r.customer_id;
+      const loc = [r.Village_Ward || r.village_ward, r.Panchayath_City || r.panchayath_city, r.Taluk || r.taluk, r.District || r.district].filter(Boolean).join(', ');
+      return `<div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:14px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <div>
+          <strong>${esc(r.Full_Name || r.full_name)} (${esc(cid)})</strong> • ${esc(r.Mobile || r.mobile)}
+          <div style="font-size:12px;color:#64748b;">${esc(loc)} • ${esc(r.Category || r.category || '')}</div>
         </div>
-
-        <div id="pm-view-body">
-          <div class="c-kv">
-            <div><b>Guardian / Father / Spouse</b>${c.guardianName || '-'}</div>
-            <div><b>DOB &amp; Gender</b>${c.dob || '-'} • ${c.gender || '-'}</div>
-            <div><b>Panchayath / City</b>${c.panchayathCity || '-'}</div>
-            <div><b>Village / Ward</b>${c.villageWard || '-'}</div>
-            <div><b>Taluk / District</b>${c.taluk || '-'}, ${c.district || '-'}</div>
-            <div><b>Address / PIN</b>${c.addressLine || '-'} ${c.pin ? '(' + c.pin + ')' : ''}</div>
-            <div><b>Aadhaar</b>${maskAadhaar(c.aadhaar)}</div>
-            <div><b>PAN</b>${c.pan || '-'}</div>
-            <div><b>Nominee</b>${c.nomineeName || '-'} (${c.nomineeRelation || '-'}) ${c.nomineePhone || ''}</div>
-            <div><b>Maker / Checker</b>By: ${c.createdBy || '-'} • Appr: ${c.approvedBy || '-'}</div>
-          </div>
-          ${signSrc ? `<div style="margin-top:12px;"><b style="font-size:11px;color:#64748b;">SIGNATURE</b><br><img src="${signSrc}" style="max-height:56px;border:1px solid #e2e8f0;border-radius:6px;padding:3px;background:#fff;" onerror="this.style.display='none'" /></div>` : ''}
-          <div id="pm-msg"></div>
-
-          ${showApproveControls ? `
-            <div style="margin-top:14px;padding-top:12px;border-top:1px solid #e2e8f0;">
-              <label class="c-lbl">Approval Remarks</label>
-              <input class="c-inp" id="pm-remarks" placeholder="Optional remarks..." />
-              <div style="display:flex;gap:8px;margin-top:10px;">
-                <button type="button" id="pm-btn-ok" class="c-btn c-btn-ok" style="flex:1;">✅ APPROVE</button>
-                <button type="button" id="pm-btn-bad" class="c-btn c-btn-bad" style="flex:1;">✕ REJECT</button>
-              </div>
-            </div>
-          ` : ''}
-
-          ${canEdit ? `<div style="margin-top:14px;text-align:right;"><button type="button" id="pm-btn-edit" class="c-btn c-btn-pri">✏️ Edit Profile (Admin)</button></div>` : ''}
+        <div style="display:flex;gap:8px;">
+          <button type="button" data-act="ACTIVE" data-cid="${esc(cid)}" style="padding:7px 14px;border:none;border-radius:8px;background:#16a34a;color:#fff;font-weight:700;cursor:pointer;">Approve</button>
+          <button type="button" data-act="REJECTED" data-cid="${esc(cid)}" style="padding:7px 14px;border:none;border-radius:8px;background:#dc2626;color:#fff;font-weight:700;cursor:pointer;">Reject</button>
         </div>
+      </div>`;
+    }).join('');
 
-        <div id="pm-edit-body" style="display:none;">
-          <div class="c-grid-2">
-            <div><label class="c-lbl">Full Name</label><input class="c-inp" id="pe-name" value="${c.fullName}" /></div>
-            <div><label class="c-lbl">Mobile</label><input class="c-inp" id="pe-mob" maxlength="10" value="${c.mobile}" /></div>
-            <div><label class="c-lbl">DOB (DD/MM/YYYY)</label><input class="c-inp" id="pe-dob" value="${c.dob}" /></div>
-            <div><label class="c-lbl">District</label><input class="c-inp" id="pe-dist" value="${c.district}" /></div>
-            <div><label class="c-lbl">Taluk</label><input class="c-inp" id="pe-taluk" value="${c.taluk}" /></div>
-            <div><label class="c-lbl">Panchayath / City</label><input class="c-inp" id="pe-panch" value="${c.panchayathCity}" /></div>
-            <div><label class="c-lbl">Village / Ward</label><input class="c-inp" id="pe-vill" value="${c.villageWard}" /></div>
-            <div><label class="c-lbl">PIN</label><input class="c-inp" id="pe-pin" value="${c.pin}" /></div>
-            <div><label class="c-lbl">Photo URL (Drive)</label><input class="c-inp" id="pe-photo" value="${c.photoUrl}" /></div>
-            <div><label class="c-lbl">Signature URL (Drive)</label><input class="c-inp" id="pe-sign" value="${c.signatureUrl}" /></div>
-          </div>
-          <div style="display:flex;gap:8px;margin-top:12px;">
-            <button type="button" id="pe-save" class="c-btn c-btn-ok" style="flex:1;">Save Changes</button>
-            <button type="button" id="pe-cancel" class="c-btn c-btn-out">Cancel</button>
-          </div>
-          <div id="pe-msg"></div>
-        </div>
-      </div>
-    `;
-    document.body.appendChild(bg);
-    bg.querySelector('#pm-close').onclick = () => bg.remove();
-    bg.onclick = (e) => { if (e.target === bg) bg.remove(); };
-
-    if (showApproveControls) {
-      const act = async (decision) => {
+    body.querySelectorAll('button[data-cid]').forEach(btn => {
+      btn.onclick = async () => {
+        btn.disabled = true;
         try {
           await window.kt7Api('approveCustomerV7', {
-            customerId: c.customerId,
-            decision,
-            remarks: bg.querySelector('#pm-remarks').value.trim()
+            customer_id: btn.dataset.cid,
+            status: btn.dataset.act
           });
-          markChanged();
-          await ensureCache(true);
-          bg.remove();
-          renderFrame();
+          if (window.kt7MarkDirty) {
+            window.kt7MarkDirty('customers');
+            window.kt7MarkDirty('dashboard');
+          }
+          await fetchCustomers(true);
+          renderHeader(root);
+          renderBody(root);
         } catch (err) {
-          bg.querySelector('#pm-msg').innerHTML = `<div class="c-msg c-msg-err">❌ ${err.message}</div>`;
+          alert(err.message || String(err));
+          btn.disabled = false;
         }
       };
-      bg.querySelector('#pm-btn-ok').onclick = () => act('APPROVED');
-      bg.querySelector('#pm-btn-bad').onclick = () => act('REJECTED');
-    }
+    });
+  }
 
-    if (canEdit) {
-      bg.querySelector('#pm-btn-edit').onclick = () => {
-        bg.querySelector('#pm-view-body').style.display = 'none';
-        bg.querySelector('#pm-edit-body').style.display = 'block';
-      };
-      bg.querySelector('#pe-cancel').onclick = () => {
-        bg.querySelector('#pm-edit-body').style.display = 'none';
-        bg.querySelector('#pm-view-body').style.display = 'block';
-      };
-      bg.querySelector('#pe-save').onclick = async () => {
+  async function openProfileModal(r) {
+    const old = document.getElementById('kt7-cust-modal');
+    if (old) old.remove();
+
+    const cid = r.Customer_ID || r.customer_id || '';
+    const photo = toDriveThumb(r.Photo_URL || r.photo_url || '');
+    const sig = toDriveThumb(r.Signature_URL || r.signature_url || '');
+    const locStr = [r.Village_Ward || r.village_ward, r.Panchayath_City || r.panchayath_city, r.Taluk || r.taluk, r.District || r.district].filter(Boolean).join(', ');
+
+    const modal = document.createElement('div');
+    modal.id = 'kt7-cust-modal';
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:9998;display:flex;align-items:center;justify-content:center;padding:16px;';
+    modal.innerHTML = `
+      <div style="background:#fff;border-radius:14px;max-width:660px;width:100%;max-height:90vh;overflow:auto;padding:20px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+          <div style="display:flex;align-items:center;gap:12px;">
+            ${photo ? `<img src="${esc(photo)}" style="width:58px;height:58px;border-radius:50%;object-fit:cover;border:2px solid #0f766e;">` : ''}
+            <div>
+              <h3 style="margin:0;">${esc(r.Full_Name || r.full_name)} <span style="font-size:12px;color:#64748b;">(${esc(cid)})</span></h3>
+              <div style="font-size:12px;color:#64748b;">${esc(r.Mobile || r.mobile)} • ${esc(locStr)}</div>
+            </div>
+          </div>
+          <button type="button" id="cm-close" style="border:none;background:#f1f5f9;border-radius:8px;padding:6px 10px;cursor:pointer;">✕</button>
+        </div>
+        ${sig ? `<div style="margin-bottom:12px;"><div style="font-size:11px;color:#64748b;">Signature</div><img src="${esc(sig)}" style="max-height:56px;border:1px solid #e2e8f0;border-radius:6px;padding:2px;"></div>` : ''}
+        ${isAdminRole() ? `
+          <div style="border-top:1px solid #e2e8f0;padding-top:12px;">
+            <div style="font-size:12px;font-weight:700;color:#0f766e;margin-bottom:8px;">UPDATE LOCATION / CONTACT (ADMIN)</div>
+            <div id="cm-loc-mount" style="margin-bottom:10px;"></div>
+            <div style="display:flex;gap:8px;justify-content:flex-end;">
+              <button type="button" id="cm-save-loc" style="padding:8px 16px;border:none;border-radius:8px;background:#0f766e;color:#fff;font-weight:700;cursor:pointer;">Save Updated Location</button>
+            </div>
+          </div>` : ''}
+      </div>`;
+    document.body.appendChild(modal);
+
+    modal.querySelector('#cm-close').onclick = () => modal.remove();
+    modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
+
+    if (isAdminRole() && window.kt7LocPicker) {
+      cState.pickerEdit = await window.kt7LocPicker.mount(modal.querySelector('#cm-loc-mount'), {
+        prefix: 'c_edit_loc',
+        required: true,
+        allowQuickAdd: true,
+        values: {
+          district: r.District || r.district || '',
+          taluk: r.Taluk || r.taluk || '',
+          panchayath_city: r.Panchayath_City || r.panchayath_city || '',
+          village_ward: r.Village_Ward || r.village_ward || ''
+        }
+      });
+
+      const sBtn = modal.querySelector('#cm-save-loc');
+      sBtn.onclick = async () => {
+        const loc = cState.pickerEdit.getValues();
+        sBtn.disabled = true;
+        sBtn.textContent = 'Saving...';
         try {
           await window.kt7Api('updateCustomerV7', {
-            customerId: c.customerId,
-            fullName: bg.querySelector('#pe-name').value.trim(),
-            mobile: bg.querySelector('#pe-mob').value.trim(),
-            dob: bg.querySelector('#pe-dob').value.trim(),
-            district: bg.querySelector('#pe-dist').value.trim(),
-            taluk: bg.querySelector('#pe-taluk').value.trim(),
-            panchayathCity: bg.querySelector('#pe-panch').value.trim(),
-            villageWard: bg.querySelector('#pe-vill').value.trim(),
-            pin: bg.querySelector('#pe-pin').value.trim(),
-            photoUrl: bg.querySelector('#pe-photo').value.trim(),
-            signatureUrl: bg.querySelector('#pe-sign').value.trim()
+            customer_id: cid,
+            district: loc.district,
+            taluk: loc.taluk,
+            panchayath_city: loc.panchayath_city,
+            village_ward: loc.village_ward
           });
-          markChanged();
-          await ensureCache(true);
-          bg.remove();
-          renderFrame();
+          if (window.kt7MarkDirty) window.kt7MarkDirty('customers');
+          await fetchCustomers(true);
+          modal.remove();
+          const root = document.getElementById('view-container') || document.querySelector('#main-content');
+          if (root) { renderHeader(root); renderBody(root); }
         } catch (err) {
-          bg.querySelector('#pe-msg').innerHTML = `<div class="c-msg c-msg-err">❌ ${err.message}</div>`;
+          alert(err.message || String(err));
+          sBtn.disabled = false;
+          sBtn.textContent = 'Save Updated Location';
         }
       };
     }
   }
 
-  window.renderCustomersMenu = function (initialTab) {
-    injectStyles();
-    if (initialTab === 'list' || initialTab === 'add' || initialTab === 'approve') {
-      activeTab = initialTab;
-    }
-    renderFrame();
+  function renderBody(root) {
+    const body = root.querySelector('#cust-tab-body');
+    if (!body) return;
+    if (cState.tab === 'add') renderAddForm(body, root);
+    else if (cState.tab === 'approve') renderApprove(body, root);
+    else renderList(body);
+  }
+
+  window.kt7RenderCustomers = async function (container, subTab) {
+    const root = typeof container === 'string' ? document.querySelector(container) : container;
+    if (!root) return;
+    if (subTab) cState.tab = subTab;
+    root.innerHTML = `<div style="padding:20px;color:#64748b;">Loading Customers...</div>`;
+    await fetchCustomers(false);
+    renderHeader(root);
+    renderBody(root);
   };
 })();
