@@ -1,5 +1,6 @@
 /* =========================================================================
  * Sahakara ERP v7.0 — MENU 3: MANAGEMENT (management.js)
+ * Upgraded with Locked Cascading Location Picker (locations-ui.js)
  * 5 Smart-Cached Tabs:
  *   1. Staff List & Career Timeline   4. Area Mapping (Cascade)
  *   2. Add Staff / Agent (PENDING)    5. Branches / Banks / Schemes
@@ -9,6 +10,9 @@
 (function () {
   let activeTab = 'staff';
   let bundle = null; // Smart in-memory cache
+  let presPicker = null;
+  let permPicker = null;
+  let mapPicker = null;
 
   const ROLES = ['SUPER_ADMIN', 'PRESIDENT', 'MANAGER', 'TALUK_MANAGER', 'TALUK_CASHIER', 'CLERK', 'PIGMY_AGENT', 'BOARD_MEMBER'];
 
@@ -28,6 +32,7 @@
       .m-lbl { display:block; font-size:11.5px; font-weight:700; color:#475569; margin-bottom:3px; }
       .m-inp, .m-sel { width:100%; padding:8.5px 10px; border:1px solid #cbd5e1; border-radius:8px; font-size:13px; background:#fff; }
       .m-btn { border:0; border-radius:8px; padding:9px 15px; font-size:13px; font-weight:700; cursor:pointer; }
+      .m-btn:disabled { opacity:.6; cursor:not-allowed; }
       .m-pri { background:#0f766e; color:#fff; }
       .m-ok { background:#15803d; color:#fff; }
       .m-bad { background:#b91c1c; color:#fff; }
@@ -43,6 +48,7 @@
       .m-msg { padding:9px 12px; border-radius:8px; font-size:12.5px; margin-top:10px; }
       .m-msg-ok { background:#ecfdf5; color:#065f46; border:1px solid #6ee7b7; }
       .m-msg-err { background:#fef2f2; color:#991b1b; border:1px solid #fecaca; }
+      .m-loc-box { background:#f0fdfa; border:1px solid #99f6e4; border-radius:10px; padding:12px; margin-bottom:10px; }
     `;
     document.head.appendChild(s);
   }
@@ -107,7 +113,10 @@
       </div>
       <div id="mg-body"></div>
     `;
-    document.getElementById('mg-refresh').onclick = () => renderFrame(true);
+    document.getElementById('mg-refresh').onclick = async () => {
+      if (window.kt7LocPicker) await window.kt7LocPicker.loadLocations(true);
+      renderFrame(true);
+    };
     root.querySelectorAll('.m-tab').forEach((b) => {
       b.onclick = () => { activeTab = b.dataset.mt; renderFrame(false); };
     });
@@ -160,8 +169,8 @@
     draw();
   }
 
-  /* ---- TAB 2: ADD STAFF / AGENT ---- */
-  function renderAddStaff() {
+  /* ---- TAB 2: ADD STAFF / AGENT (LOCKED LOCATION DROPDOWNS) ---- */
+  async function renderAddStaff() {
     const branches = (bundle.branches || []).filter((b) => b.Status !== 'INACTIVE');
     const brOpts = branches.length ? branches.map((b) => `<option value="${b.Branch_Name}">${b.Branch_Name}</option>`).join('') : '<option value="Head Office">Head Office</option>';
 
@@ -177,22 +186,16 @@
           <div><label class="m-lbl">Initial Password *</label><input class="m-inp" id="sf-pass" type="password" required minlength="4" /></div>
         </div>
 
-        <div class="m-h">2. Present Address</div>
-        <div class="m-g3">
-          <div><label class="m-lbl">District</label><input class="m-inp" id="sf-pd" value="Vijayanagara" /></div>
-          <div><label class="m-lbl">Taluk</label><input class="m-inp" id="sf-pt" value="Hagaribommanahalli" /></div>
-          <div><label class="m-lbl">Panchayath / City</label><input class="m-inp" id="sf-pp" /></div>
-          <div><label class="m-lbl">Village / Ward</label><input class="m-inp" id="sf-pv" /></div>
+        <div class="m-h">2. Present Address (Locked Dropdowns)</div>
+        <div class="m-loc-box"><div id="sf-pres-loc"></div></div>
+        <div class="m-g2">
           <div><label class="m-lbl">Street / Door No</label><input class="m-inp" id="sf-ps" /></div>
           <div><label class="m-lbl">PIN</label><input class="m-inp" id="sf-ppin" maxlength="6" /></div>
         </div>
 
         <div class="m-h">3. Permanent Address &nbsp;<label style="font-weight:600;text-transform:none;color:#0f172a;cursor:pointer;"><input type="checkbox" id="sf-same" /> Same as Present Address</label></div>
-        <div class="m-g3">
-          <div><label class="m-lbl">District</label><input class="m-inp" id="sf-md" /></div>
-          <div><label class="m-lbl">Taluk</label><input class="m-inp" id="sf-mt" /></div>
-          <div><label class="m-lbl">Panchayath / City</label><input class="m-inp" id="sf-mp" /></div>
-          <div><label class="m-lbl">Village / Ward</label><input class="m-inp" id="sf-mv" /></div>
+        <div class="m-loc-box"><div id="sf-perm-loc"></div></div>
+        <div class="m-g2">
           <div><label class="m-lbl">Street / Door No</label><input class="m-inp" id="sf-ms" /></div>
           <div><label class="m-lbl">PIN</label><input class="m-inp" id="sf-mpin" maxlength="6" /></div>
         </div>
@@ -209,11 +212,29 @@
       </form>
     `;
 
+    // Mount locked cascading pickers
+    if (window.kt7LocPicker) {
+      presPicker = await window.kt7LocPicker.mount('#sf-pres-loc', {
+        prefix: 'st_pres',
+        required: false,
+        allowQuickAdd: true,
+        values: { district: 'Vijayanagara', taluk: 'Hagaribommanahalli' }
+      });
+      permPicker = await window.kt7LocPicker.mount('#sf-perm-loc', {
+        prefix: 'st_perm',
+        required: false,
+        allowQuickAdd: true
+      });
+    } else {
+      document.getElementById('sf-pres-loc').innerHTML = '<div class="m-msg m-msg-err">locations-ui.js is not loaded in app.html.</div>';
+      document.getElementById('sf-perm-loc').innerHTML = '<div class="m-msg m-msg-err">locations-ui.js is not loaded in app.html.</div>';
+    }
+
     document.getElementById('sf-same').onchange = (e) => {
       if (!e.target.checked) return;
-      [['pd', 'md'], ['pt', 'mt'], ['pp', 'mp'], ['pv', 'mv'], ['ps', 'ms'], ['ppin', 'mpin']].forEach(([a, b]) => {
-        document.getElementById('sf-' + b).value = document.getElementById('sf-' + a).value;
-      });
+      if (presPicker && permPicker) permPicker.setValues(presPicker.getValues());
+      document.getElementById('sf-ms').value = document.getElementById('sf-ps').value;
+      document.getElementById('sf-mpin').value = document.getElementById('sf-ppin').value;
     };
 
     document.getElementById('form-add-staff').onsubmit = async (e) => {
@@ -221,6 +242,8 @@
       const btn = document.getElementById('sf-save');
       btn.disabled = true; btn.textContent = 'Saving...';
       try {
+        const pl = presPicker ? presPicker.getValues() : {};
+        const ml = permPicker ? permPicker.getValues() : {};
         const res = await window.kt7Api('saveStaffV7', {
           fullName: document.getElementById('sf-name').value.trim(),
           mobile: document.getElementById('sf-mob').value.trim(),
@@ -228,16 +251,16 @@
           dob: document.getElementById('sf-dob').value.trim(),
           photoUrl: document.getElementById('sf-photo').value.trim(),
           password: document.getElementById('sf-pass').value,
-          presDistrict: document.getElementById('sf-pd').value.trim(),
-          presTaluk: document.getElementById('sf-pt').value.trim(),
-          presPanchayath: document.getElementById('sf-pp').value.trim(),
-          presVillage: document.getElementById('sf-pv').value.trim(),
+          presDistrict: pl.district || '',
+          presTaluk: pl.taluk || '',
+          presPanchayath: pl.panchayath_city || '',
+          presVillage: pl.village_ward || '',
           presStreet: document.getElementById('sf-ps').value.trim(),
           presPin: document.getElementById('sf-ppin').value.trim(),
-          permDistrict: document.getElementById('sf-md').value.trim(),
-          permTaluk: document.getElementById('sf-mt').value.trim(),
-          permPanchayath: document.getElementById('sf-mp').value.trim(),
-          permVillage: document.getElementById('sf-mv').value.trim(),
+          permDistrict: ml.district || '',
+          permTaluk: ml.taluk || '',
+          permPanchayath: ml.panchayath_city || '',
+          permVillage: ml.village_ward || '',
           permStreet: document.getElementById('sf-ms').value.trim(),
           permPin: document.getElementById('sf-mpin').value.trim(),
           branch: document.getElementById('sf-br').value,
@@ -247,6 +270,8 @@
         markDirty();
         document.getElementById('sf-msg').innerHTML = `<div class="m-msg m-msg-ok">✅ Staff <b>${res.staffId}</b> saved as <b>PENDING</b>${res.needsDualApproval === 'YES' ? ' (Dual Approval: 1 Officer + 1 Member required)' : ''}!</div>`;
         e.target.reset();
+        if (presPicker) presPicker.reset();
+        if (permPicker) permPicker.reset();
         await ensureBundle(true);
       } catch (err) {
         document.getElementById('sf-msg').innerHTML = `<div class="m-msg m-msg-err">❌ ${err.message}</div>`;
@@ -279,21 +304,23 @@
       </div>
     `).join('') + `<div id="ap-msg"></div>`;
 
-    const act = async (staffId, decision) => {
+    const act = async (staffId, decision, btn) => {
+      btn.disabled = true;
       try {
         await window.kt7Api('approveStaffV7', { staffId, decision });
         markDirty();
         renderFrame(true);
       } catch (err) {
+        btn.disabled = false;
         document.getElementById('ap-msg').innerHTML = `<div class="m-msg m-msg-err">❌ ${err.message}</div>`;
       }
     };
-    body.querySelectorAll('[data-ap-ok]').forEach((b) => (b.onclick = () => act(b.dataset.apOk, 'APPROVE')));
-    body.querySelectorAll('[data-ap-no]').forEach((b) => (b.onclick = () => act(b.dataset.apNo, 'REJECT')));
+    body.querySelectorAll('[data-ap-ok]').forEach((b) => (b.onclick = () => act(b.dataset.apOk, 'APPROVE', b)));
+    body.querySelectorAll('[data-ap-no]').forEach((b) => (b.onclick = () => act(b.dataset.apNo, 'REJECT', b)));
   }
 
-  /* ---- TAB 4: DYNAMIC AREA MAPPING (CASCADE) ---- */
-  function renderAreaMap() {
+  /* ---- TAB 4: DYNAMIC AREA MAPPING (LOCKED LOCATION DROPDOWNS) ---- */
+  async function renderAreaMap() {
     const activeStaff = (bundle.staff || []).filter((r) => r.Status === 'ACTIVE');
     const stOpts = activeStaff.map((s) => `<option value="${s.Staff_ID}">${s.Full_Name} (${s.Role})</option>`).join('');
     const maps = bundle.mappings || [];
@@ -304,7 +331,7 @@
         <p style="font-size:12px;color:#64748b;margin-bottom:10px;">
           ಹಳ್ಳಿಗೆ ಪ್ರತ್ಯೇಕ ಏಜೆಂಟ್ ಇಲ್ಲದಿದ್ದರೆ <b>Panchayath Agent</b>, ಅದೂ ಇಲ್ಲದಿದ್ದರೆ <b>Taluk Agent</b> ತಾನಾಗಿಯೇ ಕವರ್ ಮಾಡುತ್ತಾರೆ!
         </p>
-        <div class="m-g3">
+        <div class="m-g2" style="margin-bottom:10px;">
           <div><label class="m-lbl">Mapping Level *</label>
             <select class="m-sel" id="mp-lvl">
               <option value="VILLAGE">VILLAGE / WARD (Priority 1)</option>
@@ -312,13 +339,10 @@
               <option value="TALUK">TALUK (Priority 3)</option>
             </select>
           </div>
-          <div><label class="m-lbl">District</label><input class="m-inp" id="mp-dist" value="Vijayanagara" /></div>
-          <div><label class="m-lbl">Taluk *</label><input class="m-inp" id="mp-taluk" required value="Hagaribommanahalli" /></div>
-          <div><label class="m-lbl">Panchayath / City</label><input class="m-inp" id="mp-panch" placeholder="Required for Panchayath/Village" /></div>
-          <div><label class="m-lbl">Village / Ward</label><input class="m-inp" id="mp-vill" placeholder="Required for Village level" /></div>
           <div><label class="m-lbl">Assign Staff / Agent *</label><select class="m-sel" id="mp-staff" required>${stOpts}</select></div>
         </div>
-        <button type="submit" class="m-btn m-pri" style="margin-top:12px;">Save Area Mapping</button>
+        <div class="m-loc-box"><div id="mp-loc"></div></div>
+        <button type="submit" id="mp-save" class="m-btn m-pri" style="margin-top:8px;">Save Area Mapping</button>
         <div id="mp-msg"></div>
       </form>
 
@@ -341,21 +365,52 @@
       </div>
     `;
 
+    if (window.kt7LocPicker) {
+      mapPicker = await window.kt7LocPicker.mount('#mp-loc', {
+        prefix: 'mp_area',
+        required: false,
+        allowQuickAdd: true,
+        values: { district: 'Vijayanagara', taluk: 'Hagaribommanahalli' }
+      });
+    } else {
+      document.getElementById('mp-loc').innerHTML = '<div class="m-msg m-msg-err">locations-ui.js is not loaded in app.html.</div>';
+    }
+
     document.getElementById('form-map').onsubmit = async (e) => {
       e.preventDefault();
+      const lvl = document.getElementById('mp-lvl').value;
+      const loc = mapPicker ? mapPicker.getValues() : {};
+      const msgEl = document.getElementById('mp-msg');
+
+      if (!loc.district || !loc.taluk) {
+        msgEl.innerHTML = `<div class="m-msg m-msg-err">Please select District and Taluk from dropdown.</div>`;
+        return;
+      }
+      if ((lvl === 'PANCHAYATH' || lvl === 'VILLAGE') && !loc.panchayath_city) {
+        msgEl.innerHTML = `<div class="m-msg m-msg-err">Please select Panchayath / City for ${lvl} mapping.</div>`;
+        return;
+      }
+      if (lvl === 'VILLAGE' && !loc.village_ward) {
+        msgEl.innerHTML = `<div class="m-msg m-msg-err">Please select Village / Ward for VILLAGE mapping.</div>`;
+        return;
+      }
+
+      const btn = document.getElementById('mp-save');
+      btn.disabled = true; btn.textContent = 'Saving...';
       try {
         await window.kt7Api('saveAreaMappingV7', {
-          scopeLevel: document.getElementById('mp-lvl').value,
-          district: document.getElementById('mp-dist').value.trim(),
-          taluk: document.getElementById('mp-taluk').value.trim(),
-          panchayathCity: document.getElementById('mp-panch').value.trim(),
-          villageWard: document.getElementById('mp-vill').value.trim(),
+          scopeLevel: lvl,
+          district: loc.district,
+          taluk: loc.taluk,
+          panchayathCity: lvl === 'TALUK' ? '' : loc.panchayath_city,
+          villageWard: lvl === 'VILLAGE' ? loc.village_ward : '',
           staffId: document.getElementById('mp-staff').value
         });
         markDirty();
         renderFrame(true);
       } catch (err) {
-        document.getElementById('mp-msg').innerHTML = `<div class="m-msg m-msg-err">❌ ${err.message}</div>`;
+        msgEl.innerHTML = `<div class="m-msg m-msg-err">❌ ${err.message}</div>`;
+        btn.disabled = false; btn.textContent = 'Save Area Mapping';
       }
     };
   }
@@ -370,7 +425,7 @@
             <input class="m-inp" id="br-name" required placeholder="Branch Name" />
             <input class="m-inp" id="br-taluk" value="Hagaribommanahalli" placeholder="Taluk" />
           </div>
-          <button type="submit" class="m-btn m-pri" style="margin-top:8px;">+ Add Branch</button>
+          <button type="submit" id="br-save" class="m-btn m-pri" style="margin-top:8px;">+ Add Branch</button>
           <div style="margin-top:10px;font-size:12.5px;">${(bundle.branches || []).map((b) => `<div>• <b>${b.Branch_Name}</b> (${b.Taluk})</div>`).join('')}</div>
         </form>
 
@@ -382,7 +437,7 @@
             <input class="m-inp" id="bk-ifsc" placeholder="IFSC" />
             <input class="m-inp" id="bk-bal" type="number" placeholder="Opening Bal" />
           </div>
-          <button type="submit" class="m-btn m-ok" style="margin-top:8px;">+ Add Bank</button>
+          <button type="submit" id="bk-save" class="m-btn m-ok" style="margin-top:8px;">+ Add Bank</button>
           <div style="margin-top:10px;font-size:12.5px;">${(bundle.banks || []).map((b) => `<div>• <b>${b.Bank_Name}</b> — ${b.Account_No} (${b.IFSC})</div>`).join('')}</div>
         </form>
       </div>
@@ -397,7 +452,7 @@
           <input class="m-inp" id="sc-ten" type="number" placeholder="Tenure (Months)" value="12" />
           <select class="m-sel" id="sc-it"><option>REDUCING</option><option>FLAT</option><option>SIMPLE</option><option>COMPOUND</option></select>
         </div>
-        <button type="submit" class="m-btn m-pri" style="margin-top:10px;">+ Add Scheme</button>
+        <button type="submit" id="sc-save" class="m-btn m-pri" style="margin-top:10px;">+ Add Scheme</button>
         <div style="margin-top:10px;font-size:12.5px;">
           ${(bundle.schemes || []).map((sc) => `<div>• <b>[${sc.Scheme_Type}] ${sc.Scheme_Name}</b> — ${sc.Interest_Pct}% (+${sc.Senior_Extra_Pct}% Sr.) • ${sc.Tenure_Months}M • ${sc.Interest_Type}</div>`).join('')}
         </div>
@@ -406,25 +461,34 @@
     `;
     document.getElementById('f-br').onsubmit = async (e) => {
       e.preventDefault();
-      await window.kt7Api('saveBranchV7', { branchName: document.getElementById('br-name').value.trim(), taluk: document.getElementById('br-taluk').value.trim() });
-      markDirty(); renderFrame(true);
+      const b = document.getElementById('br-save'); b.disabled = true;
+      try {
+        await window.kt7Api('saveBranchV7', { branchName: document.getElementById('br-name').value.trim(), taluk: document.getElementById('br-taluk').value.trim() });
+        markDirty(); renderFrame(true);
+      } catch (err) { b.disabled = false; document.getElementById('mst-msg').innerHTML = `<div class="m-msg m-msg-err">❌ ${err.message}</div>`; }
     };
     document.getElementById('f-bnk').onsubmit = async (e) => {
       e.preventDefault();
-      await window.kt7Api('saveBankV7', {
-        bankName: document.getElementById('bk-name').value.trim(), accountNo: document.getElementById('bk-acc').value.trim(),
-        ifsc: document.getElementById('bk-ifsc').value.trim(), openingBal: document.getElementById('bk-bal').value
-      });
-      markDirty(); renderFrame(true);
+      const b = document.getElementById('bk-save'); b.disabled = true;
+      try {
+        await window.kt7Api('saveBankV7', {
+          bankName: document.getElementById('bk-name').value.trim(), accountNo: document.getElementById('bk-acc').value.trim(),
+          ifsc: document.getElementById('bk-ifsc').value.trim(), openingBal: document.getElementById('bk-bal').value
+        });
+        markDirty(); renderFrame(true);
+      } catch (err) { b.disabled = false; document.getElementById('mst-msg').innerHTML = `<div class="m-msg m-msg-err">❌ ${err.message}</div>`; }
     };
     document.getElementById('f-sch').onsubmit = async (e) => {
       e.preventDefault();
-      await window.kt7Api('saveSchemeV7', {
-        schemeType: document.getElementById('sc-type').value, schemeName: document.getElementById('sc-name').value.trim(),
-        interestPct: document.getElementById('sc-rate').value, seniorExtraPct: document.getElementById('sc-sr').value,
-        tenureMonths: document.getElementById('sc-ten').value, interestType: document.getElementById('sc-it').value
-      });
-      markDirty(); renderFrame(true);
+      const b = document.getElementById('sc-save'); b.disabled = true;
+      try {
+        await window.kt7Api('saveSchemeV7', {
+          schemeType: document.getElementById('sc-type').value, schemeName: document.getElementById('sc-name').value.trim(),
+          interestPct: document.getElementById('sc-rate').value, seniorExtraPct: document.getElementById('sc-sr').value,
+          tenureMonths: document.getElementById('sc-ten').value, interestType: document.getElementById('sc-it').value
+        });
+        markDirty(); renderFrame(true);
+      } catch (err) { b.disabled = false; document.getElementById('mst-msg').innerHTML = `<div class="m-msg m-msg-err">❌ ${err.message}</div>`; }
     };
   }
 
@@ -479,18 +543,24 @@
     document.body.appendChild(bg);
     bg.querySelector('#sm-x').onclick = () => bg.remove();
     bg.querySelector('#tp-save').onclick = async () => {
-      await window.kt7Api('transferPromoteStaffV7', {
-        staffId: r.Staff_ID,
-        actionType: bg.querySelector('#tp-act').value,
-        branch: bg.querySelector('#tp-br').value.trim(),
-        role: bg.querySelector('#tp-role').value,
-        commissionPct: bg.querySelector('#tp-comm').value,
-        status: bg.querySelector('#tp-act').value === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
-        remarks: bg.querySelector('#tp-rem').value.trim()
-      });
-      markDirty();
-      bg.remove();
-      renderFrame(true);
+      const btn = bg.querySelector('#tp-save'); btn.disabled = true; btn.textContent = 'Saving...';
+      try {
+        await window.kt7Api('transferPromoteStaffV7', {
+          staffId: r.Staff_ID,
+          actionType: bg.querySelector('#tp-act').value,
+          branch: bg.querySelector('#tp-br').value.trim(),
+          role: bg.querySelector('#tp-role').value,
+          commissionPct: bg.querySelector('#tp-comm').value,
+          status: bg.querySelector('#tp-act').value === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
+          remarks: bg.querySelector('#tp-rem').value.trim()
+        });
+        markDirty();
+        bg.remove();
+        renderFrame(true);
+      } catch (err) {
+        alert(err.message);
+        btn.disabled = false; btn.textContent = 'Save & Log to History';
+      }
     };
   }
 
