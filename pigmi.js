@@ -138,20 +138,33 @@
     }
   }
 
- /* ---- TAB 2: PIGMY ACCOUNTS (OPEN + LIST) ---- */
+ /* ---- TAB 2: PIGMY ACCOUNTS (SEARCHABLE CUSTOMER + MAPPED / NON-MAPPED FILTER) ---- */
   function renderAccountsTab() {
-    const custOpts = (bundle.customers || []).map((c) =>
-      `<option value="${c.Customer_ID}">${c.Customer_ID} — ${c.Full_Name} (${c.Village_Ward || ''}) ${c.Age_Category === 'SENIOR CITIZEN' ? '★Sr' : ''}</option>`
-    ).join('');
+    const customers = bundle.customers || [];
     const schOpts = (bundle.schemes || []).map((s) =>
       `<option value="${s.Scheme_ID}">${s.Scheme_Name} (${s.Interest_Pct}% +${s.Senior_Extra_Pct}% Sr)</option>`
     ).join('') || '<option value="">General Pigmy</option>';
+
+    const dlOpts = customers.map((c) => {
+      const label = `${c.Customer_ID} — ${c.Full_Name} (${c.Mobile || ''}) • ${c.Village_Ward || ''} ${c.Age_Category === 'SENIOR CITIZEN' ? '★Sr' : ''}`.trim();
+      return `<option value="${c.Customer_ID}" label="${label}">${label}</option>`;
+    }).join('');
+
+    let mapFilter = 'ALL'; // ALL | MAPPED | UNMAPPED
+    let tblQuery = '';
 
     document.getElementById('pg-body').innerHTML = `
       <form id="pg-f-acc" class="c-card">
         <div class="c-sec-title" style="margin-top:0;">Open New Pigmy Account (Auto Area-Mapped Agent)</div>
         <div class="c-grid">
-          <div><label class="c-lbl">Active Customer *</label><select class="c-sel" id="pa-cust" required>${custOpts}</select></div>
+          <div>
+            <label class="c-lbl">Active Customer * (Search Name / ID / Mobile)</label>
+            <input class="c-inp" id="pa-cust-search" list="pa-cust-list" autocomplete="off"
+              placeholder="Type Name, ID (CUST-1001) or Mobile..." required />
+            <datalist id="pa-cust-list">${dlOpts}</datalist>
+            <input type="hidden" id="pa-cust" />
+            <div id="pa-cust-info" style="font-size:11.5px;color:#0f766e;margin-top:3px;min-height:15px;"></div>
+          </div>
           <div><label class="c-lbl">Pigmy Scheme</label><select class="c-sel" id="pa-sch">${schOpts}</select></div>
           <div><label class="c-lbl">Daily Amount (₹) *</label><input class="c-inp" id="pa-amt" type="number" min="1" required placeholder="e.g. 100" /></div>
           <div><label class="c-lbl">Tenure (Months)</label><input class="c-inp" id="pa-ten" type="number" min="1" value="12" /></div>
@@ -161,34 +174,102 @@
       </form>
 
       <div class="c-card">
-        <div class="c-sec-title" style="margin-top:0;">Pigmy Accounts (${(bundle.accounts || []).length})</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <div class="c-sec-title" style="margin:0;border:0;">Pigmy Accounts (<span id="pa-cnt">0</span>)</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <button type="button" class="m-tab active" data-mf="ALL">All</button>
+            <button type="button" class="m-tab" data-mf="MAPPED">Mapped</button>
+            <button type="button" class="m-tab" data-mf="UNMAPPED">Non-Mapped</button>
+            <input class="c-inp" id="pa-tbl-q" placeholder="Search A/C, Customer, Village, Agent..." style="width:220px;padding:6px 10px;font-size:12px;" />
+          </div>
+        </div>
         <div class="c-tbl-wrap">
           <table class="c-tbl">
             <thead><tr><th>A/C</th><th>Customer</th><th>Area &amp; Agent</th><th>Daily / Collected</th><th>Rate</th><th>Status</th></tr></thead>
-            <tbody>${(bundle.accounts || []).map((a) => `
-              <tr>
-                <td><b>${a.Account_No || '-'}</b><br><small>Mat: ${a.Maturity_Date || '-'}</small></td>
-                <td><b>${a.Customer_Name || a.Member_Name || '-'}</b><br><small>${a.Customer_ID || '-'} • ${a.Mobile || '-'}</small></td>
-                <td><small>${a.Village_Ward || '-'}</small><br><b>${a.Agent_Name || 'Unassigned'}</b> <small>(${a.Matched_Level || '-'})</small></td>
-                <td>₹${a.Daily_Amount || a.Daily_Amt || 0}/day<br><b>${inr(a.Total_Collected || 0)}</b></td>
-                <td>${a.Final_Interest_Pct || 0}%</td>
-                <td><span class="c-badge ${a.Status === 'ACTIVE' ? 'cb-active' : (a.Status === 'REJECTED' ? 'cb-rejected' : 'cb-pending')}">${a.Status || 'PENDING'}</span></td>
-              </tr>`).join('')}
-            </tbody>
+            <tbody id="pa-tbody"></tbody>
           </table>
         </div>
       </div>
     `;
 
+    // Searchable customer binding
+    const searchEl = document.getElementById('pa-cust-search');
+    const hidEl = document.getElementById('pa-cust');
+    const infoEl = document.getElementById('pa-cust-info');
+
+    searchEl.oninput = () => {
+      const val = searchEl.value.trim().toLowerCase();
+      const hit = customers.find((c) =>
+        String(c.Customer_ID).toLowerCase() === val ||
+        String(c.Mobile || '') === val ||
+        `${c.Customer_ID} — ${c.Full_Name}`.toLowerCase() === val
+      );
+      if (hit) {
+        hidEl.value = hit.Customer_ID;
+        infoEl.style.color = '#0f766e';
+        infoEl.textContent = `✓ ${hit.Full_Name} • ${hit.Village_Ward || ''}, ${hit.Taluk || ''} ${hit.Age_Category === 'SENIOR CITIZEN' ? '★ Senior' : ''}`;
+      } else {
+        hidEl.value = '';
+        infoEl.textContent = '';
+      }
+    };
+
+    // Mapped / Non-Mapped filter + table search
+    const isMapped = (a) => {
+      const aid = String(a.Agent_Staff_ID || '').trim();
+      const anm = String(a.Agent_Name || '').trim().toLowerCase();
+      return Boolean(aid) || (Boolean(anm) && anm !== 'unassigned' && anm !== '-');
+    };
+
+    const drawRows = () => {
+      const all = bundle.accounts || [];
+      const q = tblQuery.trim().toLowerCase();
+      const rows = all.filter((a) => {
+        if (mapFilter === 'MAPPED' && !isMapped(a)) return false;
+        if (mapFilter === 'UNMAPPED' && isMapped(a)) return false;
+        if (!q) return true;
+        return [a.Account_No, a.Customer_ID, a.Customer_Name, a.Mobile, a.Village_Ward, a.Agent_Name]
+          .join(' ').toLowerCase().includes(q);
+      });
+      document.getElementById('pa-cnt').textContent = rows.length;
+      document.getElementById('pa-tbody').innerHTML = rows.length ? rows.map((a) => `
+        <tr>
+          <td><b>${a.Account_No || '-'}</b><br><small>Mat: ${a.Maturity_Date || '-'}</small></td>
+          <td><b>${a.Customer_Name || a.Member_Name || '-'}</b><br><small>${a.Customer_ID || '-'} • ${a.Mobile || '-'}</small></td>
+          <td><small>${a.Village_Ward || '-'}</small><br><b>${isMapped(a) ? a.Agent_Name : '<span style="color:#b91c1c;">Unassigned</span>'}</b> <small>(${a.Matched_Level || '-'})</small></td>
+          <td>₹${a.Daily_Amount || a.Daily_Amt || 0}/day<br><b>${inr(a.Total_Collected || 0)}</b></td>
+          <td>${a.Final_Interest_Pct || 0}%</td>
+          <td><span class="c-badge ${a.Status === 'ACTIVE' ? 'cb-active' : (a.Status === 'REJECTED' ? 'cb-rejected' : 'cb-pending')}">${a.Status || 'PENDING'}</span></td>
+        </tr>`).join('') : `<tr><td colspan="6" style="padding:14px;color:#64748b;text-align:center;">No accounts match this filter.</td></tr>`;
+    };
+
+    document.querySelectorAll('[data-mf]').forEach((b) => {
+      b.onclick = () => {
+        document.querySelectorAll('[data-mf]').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active');
+        mapFilter = b.dataset.mf;
+        drawRows();
+      };
+    });
+    document.getElementById('pa-tbl-q').oninput = (e) => { tblQuery = e.target.value; drawRows(); };
+    drawRows();
+
+    // Submit handler (with anti-double-click)
     document.getElementById('pg-f-acc').onsubmit = async (e) => {
       e.preventDefault();
+      const custId = hidEl.value || searchEl.value.trim();
+      const valid = customers.find((c) => String(c.Customer_ID).toLowerCase() === custId.toLowerCase());
+      if (!valid) {
+        document.getElementById('pa-msg').innerHTML = `<div class="c-msg c-msg-err">Please select a valid Customer from the list.</div>`;
+        return;
+      }
       const btn = document.getElementById('pa-btn');
       if (btn.disabled) return;
       btn.disabled = true;
       btn.textContent = 'Saving...';
       try {
         const res = await window.kt7Api('savePigmyAccountV7', {
-          customerId: document.getElementById('pa-cust').value,
+          customerId: valid.Customer_ID,
           schemeId: document.getElementById('pa-sch').value,
           dailyAmount: document.getElementById('pa-amt').value,
           tenureMonths: document.getElementById('pa-ten').value
