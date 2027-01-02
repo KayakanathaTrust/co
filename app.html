@@ -135,6 +135,8 @@
       if (!session || !session.sessionToken) { window.location.href = 'login.html'; return; }
       const u = session.user || session;
       const role = String(u.role || u.designation || 'STAFF').toUpperCase();
+      window.kt7User = Object.assign({}, u, { role: role });
+
       document.getElementById('tb-soc-name').textContent = u.societyName || ('Society #' + (u.appId || ''));
       document.getElementById('tb-soc-sub').textContent = 'App #' + (u.appId || '') + ' • Sahakara ERP v7.0';
       document.getElementById('tb-user-name').textContent = u.fullName || u.name || 'Staff';
@@ -166,7 +168,10 @@
           btn.classList.add('active'); sidebar.classList.remove('open'); backdrop.classList.remove('open');
           const menu = btn.dataset.menu;
           if (menu === 'dashboard' && typeof window.renderDashboardMenu === 'function') window.renderDashboardMenu(false);
-          else if (menu === 'customers' && typeof window.renderCustomersMenu === 'function') window.renderCustomersMenu();
+          else if (menu === 'customers') {
+            if (typeof window.renderCustomersMenu === 'function') window.renderCustomersMenu();
+            else if (typeof window.kt7RenderCustomers === 'function') window.kt7RenderCustomers('#app-content');
+          }
           else if (menu === 'management' && typeof window.renderManagementMenu === 'function') window.renderManagementMenu();
           else if (menu === 'pigmi' && typeof window.renderPigmyMenu === 'function') window.renderPigmyMenu();
           else if (menu === 'deposits' && typeof window.renderDepositsMenu === 'function') window.renderDepositsMenu();
@@ -177,9 +182,10 @@
   </script>
 
   <script src="locations-ka.js?v=1"></script>
+  <script src="locations-ui.js?v=1"></script>
   <script src="dashboard.js?v=2"></script>
-  <script src="customers.js?v=2"></script>
-  <script src="management.js?v=1"></script>
+  <script src="customers.js?v=3"></script>
+  <script src="management.js?v=2"></script>
   <script src="pigmi.js?v=2"></script>
   <script src="deposits.js?v=1"></script>
 </body>
