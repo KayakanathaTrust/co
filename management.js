@@ -682,3 +682,82 @@
       }
     };
   }
+
+
+  
+/* ---- STAFF PROFILE + CAREER TIMELINE + TRANSFER/PROMOTE MODAL ---- */
+  function openStaffModal(r) {
+    const old = document.getElementById('kt7-st-modal');
+    if (old) old.remove();
+    const hist = (bundle.history || []).filter((h) => String(h.Staff_ID) === String(r.Staff_ID));
+    const pSrc = driveImg(r.Photo_URL);
+
+    const bg = document.createElement('div');
+    bg.id = 'kt7-st-modal';
+    bg.className = 'c-modal-bg';
+    bg.innerHTML = `
+      <div class="c-modal">
+        <div class="c-prof-head">
+          ${pSrc ? `<img class="c-prof-photo" src="${pSrc}" onerror="this.style.display='none'" />` : `<div class="c-prof-photo">${(r.Full_Name || 'S')[0]}</div>`}
+          <div style="flex:1;">
+            <div style="font-size:18px;font-weight:800;">${r.Full_Name}</div>
+            <div style="font-size:12.5px;opacity:.9;">${r.Staff_ID} • ${r.Role} @ ${r.Branch} • 📞 ${r.Mobile}</div>
+            <div style="margin-top:5px;">${stBadge(r.Status)} <span class="m-badge mb-ok">Comm: ${r.Commission_Pct || 0}%</span></div>
+          </div>
+          <button type="button" id="sm-x" class="m-btn m-out" style="padding:6px 10px;">✕</button>
+        </div>
+
+        <div class="c-kv" style="margin-bottom:12px;">
+          <div><b>Present Address</b>${[r.Present_Village_Ward, r.Present_Panchayath_City, r.Present_Taluk, r.Present_District].filter(Boolean).join(', ') || '-'}</div>
+          <div><b>Permanent Address</b>${[r.Perm_Village_Ward, r.Perm_Panchayath_City, r.Perm_Taluk, r.Perm_District].filter(Boolean).join(', ') || '-'}</div>
+        </div>
+
+        <div class="m-h">Work &amp; Transfer History Timeline</div>
+        <div class="m-tl">
+          ${hist.length ? hist.map((h) => `
+            <div class="m-tl-item">
+              <b>${h.Action_Type}</b> — ${h.Role} @ ${h.Branch} (${h.Commission_Pct || 0}%)<br>
+              <small style="color:#64748b;">${h.From_Date || '-'} → ${h.To_Date || 'Present'} ${h.Scope_Area ? ' • Area: ' + h.Scope_Area : ''}</small>
+              ${h.Remarks ? `<br><small>${h.Remarks}</small>` : ''}
+            </div>`).join('') : '<small>No history entries yet.</small>'}
+        </div>
+
+        <div class="m-h">Transfer / Promote / Commission Update</div>
+        <div class="m-g3">
+          <select class="m-sel" id="tp-act"><option>TRANSFER</option><option>PROMOTION</option><option>COMMISSION_CHANGE</option><option>INACTIVE</option><option>REJOINED</option></select>
+          <input class="m-inp" id="tp-br" value="${r.Branch || ''}" placeholder="Branch" />
+          <select class="m-sel" id="tp-role">${ROLES.map((x) => `<option ${x === r.Role ? 'selected' : ''}>${x}</option>`).join('')}</select>
+          <input class="m-inp" id="tp-comm" type="number" step="0.1" value="${r.Commission_Pct || 0}" placeholder="Comm %" />
+          <input class="m-inp" id="tp-rem" placeholder="Remarks" style="grid-column:span 2;" />
+        </div>
+        <button type="button" id="tp-save" class="m-btn m-pri" style="margin-top:10px;">Save &amp; Log to History</button>
+      </div>
+    `;
+    document.body.appendChild(bg);
+    bg.querySelector('#sm-x').onclick = () => bg.remove();
+    bg.querySelector('#tp-save').onclick = async () => {
+      const btn = bg.querySelector('#tp-save'); btn.disabled = true; btn.textContent = 'Saving...';
+      try {
+        await window.kt7Api('transferPromoteStaffV7', {
+          staffId: r.Staff_ID,
+          actionType: bg.querySelector('#tp-act').value,
+          branch: bg.querySelector('#tp-br').value.trim(),
+          role: bg.querySelector('#tp-role').value,
+          commissionPct: bg.querySelector('#tp-comm').value,
+          status: bg.querySelector('#tp-act').value === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
+          remarks: bg.querySelector('#tp-rem').value.trim()
+        });
+        markDirty();
+        bg.remove();
+        renderFrame(true);
+      } catch (err) {
+        alert(err.message);
+        btn.disabled = false; btn.textContent = 'Save & Log to History';
+      }
+    };
+  }
+
+  window.renderManagementMenu = function () {
+    renderFrame(false);
+  };
+})();
