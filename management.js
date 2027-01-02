@@ -415,156 +415,270 @@
     };
   }
 
-  /* ---- TAB 5: BRANCHES, BANKS & SCHEME MASTERS ---- */
-  function renderMasters() {
-    document.getElementById('mg-body').innerHTML = `
-      <div class="m-g2">
-        <form id="f-br" class="m-card">
-          <div class="m-h" style="margin-top:0;">Branches (${(bundle.branches || []).length})</div>
-          <div class="m-g2">
-            <input class="m-inp" id="br-name" required placeholder="Branch Name" />
-            <input class="m-inp" id="br-taluk" value="Hagaribommanahalli" placeholder="Taluk" />
-          </div>
-          <button type="submit" id="br-save" class="m-btn m-pri" style="margin-top:8px;">+ Add Branch</button>
-          <div style="margin-top:10px;font-size:12.5px;">${(bundle.branches || []).map((b) => `<div>• <b>${b.Branch_Name}</b> (${b.Taluk})</div>`).join('')}</div>
-        </form>
+  /* ---- TAB 5: BRANCHES, BANKS & SCHEME MASTERS (NEAT SUB-TABS + SUPER ADMIN EDIT) ---- */
+  let masterSubTab = 'branches'; // 'branches' | 'banks' | 'schemes'
+  let editBranch = null;
+  let editBank = null;
+  let editScheme = null;
 
-        <form id="f-bnk" class="m-card">
-          <div class="m-h" style="margin-top:0;">Designated Banks (${(bundle.banks || []).length})</div>
-          <div class="m-g2">
-            <input class="m-inp" id="bk-name" required placeholder="Bank Name" />
-            <input class="m-inp" id="bk-acc" required placeholder="Account No" />
-            <input class="m-inp" id="bk-ifsc" placeholder="IFSC" />
-            <input class="m-inp" id="bk-bal" type="number" placeholder="Opening Bal" />
-          </div>
-          <button type="submit" id="bk-save" class="m-btn m-ok" style="margin-top:8px;">+ Add Bank</button>
-          <div style="margin-top:10px;font-size:12.5px;">${(bundle.banks || []).map((b) => `<div>• <b>${b.Bank_Name}</b> — ${b.Account_No} (${b.IFSC})</div>`).join('')}</div>
-        </form>
-      </div>
-
-      <form id="f-sch" class="m-card">
-        <div class="m-h" style="margin-top:0;">Scheme Masters (${(bundle.schemes || []).length}) — Auto Rates for Pigmy / Deposits / Loans</div>
-        <div class="m-g3">
-          <select class="m-sel" id="sc-type"><option>PIGMY</option><option>SB</option><option>RD</option><option>FD</option><option>LOAN</option></select>
-          <input class="m-inp" id="sc-name" required placeholder="Scheme Name" />
-          <input class="m-inp" id="sc-rate" type="number" step="0.1" placeholder="Interest % p.a." />
-          <input class="m-inp" id="sc-sr" type="number" step="0.1" placeholder="Senior Extra % (e.g. 0.5)" value="0.5" />
-          <input class="m-inp" id="sc-ten" type="number" placeholder="Tenure (Months)" value="12" />
-          <select class="m-sel" id="sc-it"><option>REDUCING</option><option>FLAT</option><option>SIMPLE</option><option>COMPOUND</option></select>
-        </div>
-        <button type="submit" id="sc-save" class="m-btn m-pri" style="margin-top:10px;">+ Add Scheme</button>
-        <div style="margin-top:10px;font-size:12.5px;">
-          ${(bundle.schemes || []).map((sc) => `<div>• <b>[${sc.Scheme_Type}] ${sc.Scheme_Name}</b> — ${sc.Interest_Pct}% (+${sc.Senior_Extra_Pct}% Sr.) • ${sc.Tenure_Months}M • ${sc.Interest_Type}</div>`).join('')}
-        </div>
-      </form>
-      <div id="mst-msg"></div>
-    `;
-    document.getElementById('f-br').onsubmit = async (e) => {
-      e.preventDefault();
-      const b = document.getElementById('br-save'); b.disabled = true;
-      try {
-        await window.kt7Api('saveBranchV7', { branchName: document.getElementById('br-name').value.trim(), taluk: document.getElementById('br-taluk').value.trim() });
-        markDirty(); renderFrame(true);
-      } catch (err) { b.disabled = false; document.getElementById('mst-msg').innerHTML = `<div class="m-msg m-msg-err">❌ ${err.message}</div>`; }
-    };
-    document.getElementById('f-bnk').onsubmit = async (e) => {
-      e.preventDefault();
-      const b = document.getElementById('bk-save'); b.disabled = true;
-      try {
-        await window.kt7Api('saveBankV7', {
-          bankName: document.getElementById('bk-name').value.trim(), accountNo: document.getElementById('bk-acc').value.trim(),
-          ifsc: document.getElementById('bk-ifsc').value.trim(), openingBal: document.getElementById('bk-bal').value
-        });
-        markDirty(); renderFrame(true);
-      } catch (err) { b.disabled = false; document.getElementById('mst-msg').innerHTML = `<div class="m-msg m-msg-err">❌ ${err.message}</div>`; }
-    };
-    document.getElementById('f-sch').onsubmit = async (e) => {
-      e.preventDefault();
-      const b = document.getElementById('sc-save'); b.disabled = true;
-      try {
-        await window.kt7Api('saveSchemeV7', {
-          schemeType: document.getElementById('sc-type').value, schemeName: document.getElementById('sc-name').value.trim(),
-          interestPct: document.getElementById('sc-rate').value, seniorExtraPct: document.getElementById('sc-sr').value,
-          tenureMonths: document.getElementById('sc-ten').value, interestType: document.getElementById('sc-it').value
-        });
-        markDirty(); renderFrame(true);
-      } catch (err) { b.disabled = false; document.getElementById('mst-msg').innerHTML = `<div class="m-msg m-msg-err">❌ ${err.message}</div>`; }
-    };
+  function isSuperAdminRole() {
+    const r = String((window.kt7User || {}).role || '').toUpperCase().replace(/\s+/g, '_');
+    return r === 'SUPER_ADMIN' || r === 'PLATFORM_OWNER';
   }
 
-  /* ---- STAFF PROFILE + CAREER TIMELINE + TRANSFER/PROMOTE MODAL ---- */
-  function openStaffModal(r) {
-    const old = document.getElementById('kt7-st-modal');
-    if (old) old.remove();
-    const hist = (bundle.history || []).filter((h) => String(h.Staff_ID) === String(r.Staff_ID));
-    const pSrc = driveImg(r.Photo_URL);
+  function renderMasters() {
+    const body = document.getElementById('mg-body');
+    const branches = bundle.branches || [];
+    const banks = bundle.banks || [];
+    const schemes = bundle.schemes || [];
+    const canEdit = isSuperAdminRole();
 
-    const bg = document.createElement('div');
-    bg.id = 'kt7-st-modal';
-    bg.className = 'c-modal-bg';
-    bg.innerHTML = `
-      <div class="c-modal">
-        <div class="c-prof-head">
-          ${pSrc ? `<img class="c-prof-photo" src="${pSrc}" onerror="this.style.display='none'" />` : `<div class="c-prof-photo">${(r.Full_Name || 'S')[0]}</div>`}
-          <div style="flex:1;">
-            <div style="font-size:18px;font-weight:800;">${r.Full_Name}</div>
-            <div style="font-size:12.5px;opacity:.9;">${r.Staff_ID} • ${r.Role} @ ${r.Branch} • 📞 ${r.Mobile}</div>
-            <div style="margin-top:5px;">${stBadge(r.Status)} <span class="m-badge mb-ok">Comm: ${r.Commission_Pct || 0}%</span></div>
+    body.innerHTML = `
+      <div class="m-tabs" style="margin-bottom:12px;">
+        <button type="button" class="m-tab ${masterSubTab === 'branches' ? 'active' : ''}" data-mst="branches">🏢 Branches (${branches.length})</button>
+        <button type="button" class="m-tab ${masterSubTab === 'banks' ? 'active' : ''}" data-mst="banks">🏛️ Designated Banks (${banks.length})</button>
+        <button type="button" class="m-tab ${masterSubTab === 'schemes' ? 'active' : ''}" data-mst="schemes">📊 Scheme Masters (${schemes.length})</button>
+      </div>
+      <div id="mst-sub-body"></div>
+      <div id="mst-msg"></div>
+    `;
+
+    body.querySelectorAll('[data-mst]').forEach((b) => {
+      b.onclick = () => {
+        masterSubTab = b.dataset.mst;
+        renderMasters();
+      };
+    });
+
+    const sub = document.getElementById('mst-sub-body');
+
+    /* --- 5.1: BRANCHES SUB-TAB --- */
+    if (masterSubTab === 'branches') {
+      const eb = editBranch || {};
+      sub.innerHTML = `
+        <form id="f-br" class="m-card">
+          <div class="m-h" style="margin-top:0;">${editBranch ? '✏️ Edit Branch: ' + (eb.Branch_Name || '') : '➕ Add New Branch'}</div>
+          <div class="m-g3">
+            <div><label class="m-lbl">Branch Name *</label><input class="m-inp" id="br-name" required value="${eb.Branch_Name || ''}" placeholder="e.g. H.B.Halli" /></div>
+            <div><label class="m-lbl">Taluk *</label><input class="m-inp" id="br-taluk" required value="${eb.Taluk || 'Hagaribommanahalli'}" placeholder="Taluk" /></div>
+            <div><label class="m-lbl">Status</label>
+              <select class="m-sel" id="br-status">
+                <option value="ACTIVE" ${eb.Status !== 'INACTIVE' ? 'selected' : ''}>ACTIVE</option>
+                <option value="INACTIVE" ${eb.Status === 'INACTIVE' ? 'selected' : ''}>INACTIVE</option>
+              </select>
+            </div>
           </div>
-          <button type="button" id="sm-x" class="m-btn m-out" style="padding:6px 10px;">✕</button>
-        </div>
+          <div style="margin-top:12px;display:flex;gap:8px;">
+            <button type="submit" id="br-save" class="m-btn m-pri">${editBranch ? '💾 Update Branch' : '+ Add Branch'}</button>
+            ${editBranch ? '<button type="button" id="br-cancel" class="m-btn m-out">Cancel</button>' : ''}
+          </div>
+        </form>
 
-        <div class="c-kv" style="margin-bottom:12px;">
-          <div><b>Present Address</b>${[r.Present_Village_Ward, r.Present_Panchayath_City, r.Present_Taluk, r.Present_District].filter(Boolean).join(', ') || '-'}</div>
-          <div><b>Permanent Address</b>${[r.Perm_Village_Ward, r.Perm_Panchayath_City, r.Perm_Taluk, r.Perm_District].filter(Boolean).join(', ') || '-'}</div>
+        <div class="m-card">
+          <div class="m-h" style="margin-top:0;">Branches List (${branches.length})</div>
+          <div style="overflow-x:auto;">
+            <table class="c-tbl">
+              <thead><tr><th>Branch Name</th><th>Taluk</th><th>Status</th>${canEdit ? '<th>Action</th>' : ''}</tr></thead>
+              <tbody>
+                ${branches.length ? branches.map((b, i) => `
+                  <tr>
+                    <td><b>${b.Branch_Name || '-'}</b>${b.Branch_ID ? '<br><small style="color:#64748b;">' + b.Branch_ID + '</small>' : ''}</td>
+                    <td>${b.Taluk || '-'}</td>
+                    <td>${stBadge(b.Status || 'ACTIVE')}</td>
+                    ${canEdit ? `<td><button type="button" class="m-btn m-out" style="padding:5px 10px;font-size:12px;" data-ebr="${i}">✏️ Edit</button></td>` : ''}
+                  </tr>`).join('') : '<tr><td colspan="4" style="color:#64748b;padding:12px;">No branches added yet.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
         </div>
+      `;
 
-        <div class="m-h">Work &amp; Transfer History Timeline</div>
-        <div class="m-tl">
-          ${hist.length ? hist.map((h) => `
-            <div class="m-tl-item">
-              <b>${h.Action_Type}</b> — ${h.Role} @ ${h.Branch} (${h.Commission_Pct || 0}%)<br>
-              <small style="color:#64748b;">${h.From_Date || '-'} → ${h.To_Date || 'Present'} ${h.Scope_Area ? ' • Area: ' + h.Scope_Area : ''}</small>
-              ${h.Remarks ? `<br><small>${h.Remarks}</small>` : ''}
-            </div>`).join('') : '<small>No history entries yet.</small>'}
+      if (editBranch) {
+        document.getElementById('br-cancel').onclick = () => { editBranch = null; renderMasters(); };
+      }
+      sub.querySelectorAll('[data-ebr]').forEach((btn) => {
+        btn.onclick = () => { editBranch = branches[Number(btn.dataset.ebr)]; renderMasters(); };
+      });
+      document.getElementById('f-br').onsubmit = async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('br-save');
+        btn.disabled = true; btn.textContent = 'Saving...';
+        try {
+          await window.kt7Api('saveBranchV7', {
+            branchId: eb.Branch_ID || '',
+            branchName: document.getElementById('br-name').value.trim(),
+            taluk: document.getElementById('br-taluk').value.trim(),
+            status: document.getElementById('br-status').value
+          });
+          editBranch = null;
+          markDirty();
+          renderFrame(true);
+        } catch (err) {
+          document.getElementById('mst-msg').innerHTML = `<div class="m-msg m-msg-err">❌ ${err.message}</div>`;
+          btn.disabled = false; btn.textContent = editBranch ? '💾 Update Branch' : '+ Add Branch';
+        }
+      };
+      return;
+    }
+
+    /* --- 5.2: DESIGNATED BANKS SUB-TAB --- */
+    if (masterSubTab === 'banks') {
+      const ek = editBank || {};
+      sub.innerHTML = `
+        <form id="f-bnk" class="m-card">
+          <div class="m-h" style="margin-top:0;">${editBank ? '✏️ Edit Bank: ' + (ek.Bank_Name || '') : '➕ Add Designated Bank'}</div>
+          <div class="m-g3">
+            <div><label class="m-lbl">Bank Name *</label><input class="m-inp" id="bk-name" required value="${ek.Bank_Name || ''}" placeholder="e.g. DCC Bank" /></div>
+            <div><label class="m-lbl">Account No *</label><input class="m-inp" id="bk-acc" required value="${ek.Account_No || ''}" placeholder="Account Number" /></div>
+            <div><label class="m-lbl">IFSC Code</label><input class="m-inp" id="bk-ifsc" value="${ek.IFSC || ''}" placeholder="e.g. SBIN0001234" /></div>
+            <div><label class="m-lbl">Opening Balance (₹)</label><input class="m-inp" id="bk-bal" type="number" step="0.01" value="${ek.Opening_Balance || ek.Opening_Bal || 0}" /></div>
+            <div><label class="m-lbl">Status</label>
+              <select class="m-sel" id="bk-status">
+                <option value="ACTIVE" ${ek.Status !== 'INACTIVE' ? 'selected' : ''}>ACTIVE</option>
+                <option value="INACTIVE" ${ek.Status === 'INACTIVE' ? 'selected' : ''}>INACTIVE</option>
+              </select>
+            </div>
+          </div>
+          <div style="margin-top:12px;display:flex;gap:8px;">
+            <button type="submit" id="bk-save" class="m-btn m-ok">${editBank ? '💾 Update Bank' : '+ Add Bank'}</button>
+            ${editBank ? '<button type="button" id="bk-cancel" class="m-btn m-out">Cancel</button>' : ''}
+          </div>
+        </form>
+
+        <div class="m-card">
+          <div class="m-h" style="margin-top:0;">Designated Banks List (${banks.length})</div>
+          <div style="overflow-x:auto;">
+            <table class="c-tbl">
+              <thead><tr><th>Bank</th><th>Account No</th><th>IFSC</th><th>Opening Bal</th><th>Status</th>${canEdit ? '<th>Action</th>' : ''}</tr></thead>
+              <tbody>
+                ${banks.length ? banks.map((b, i) => `
+                  <tr>
+                    <td><b>${b.Bank_Name || '-'}</b>${b.Bank_ID ? '<br><small style="color:#64748b;">' + b.Bank_ID + '</small>' : ''}</td>
+                    <td>${b.Account_No || '-'}</td>
+                    <td>${b.IFSC || '-'}</td>
+                    <td>₹ ${Number(b.Opening_Balance || b.Opening_Bal || 0).toLocaleString('en-IN')}</td>
+                    <td>${stBadge(b.Status || 'ACTIVE')}</td>
+                    ${canEdit ? `<td><button type="button" class="m-btn m-out" style="padding:5px 10px;font-size:12px;" data-ebk="${i}">✏️ Edit</button></td>` : ''}
+                  </tr>`).join('') : '<tr><td colspan="6" style="color:#64748b;padding:12px;">No designated banks added yet.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
         </div>
+      `;
 
-        <div class="m-h">Transfer / Promote / Commission Update</div>
+      if (editBank) {
+        document.getElementById('bk-cancel').onclick = () => { editBank = null; renderMasters(); };
+      }
+      sub.querySelectorAll('[data-ebk]').forEach((btn) => {
+        btn.onclick = () => { editBank = banks[Number(btn.dataset.ebk)]; renderMasters(); };
+      });
+      document.getElementById('f-bnk').onsubmit = async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('bk-save');
+        btn.disabled = true; btn.textContent = 'Saving...';
+        try {
+          await window.kt7Api('saveBankV7', {
+            bankId: ek.Bank_ID || '',
+            bankName: document.getElementById('bk-name').value.trim(),
+            accountNo: document.getElementById('bk-acc').value.trim(),
+            ifsc: document.getElementById('bk-ifsc').value.trim().toUpperCase(),
+            openingBal: document.getElementById('bk-bal').value,
+            status: document.getElementById('bk-status').value
+          });
+          editBank = null;
+          markDirty();
+          renderFrame(true);
+        } catch (err) {
+          document.getElementById('mst-msg').innerHTML = `<div class="m-msg m-msg-err">❌ ${err.message}</div>`;
+          btn.disabled = false; btn.textContent = editBank ? '💾 Update Bank' : '+ Add Bank';
+        }
+      };
+      return;
+    }
+
+    /* --- 5.3: SCHEME MASTERS SUB-TAB --- */
+    const es = editScheme || {};
+    sub.innerHTML = `
+      <form id="f-sch" class="m-card">
+        <div class="m-h" style="margin-top:0;">${editScheme ? '✏️ Edit Scheme: ' + (es.Scheme_Name || '') : '➕ Add Scheme Master (Auto Rates for Pigmy / Deposits / Loans)'}</div>
         <div class="m-g3">
-          <select class="m-sel" id="tp-act"><option>TRANSFER</option><option>PROMOTION</option><option>COMMISSION_CHANGE</option><option>INACTIVE</option><option>REJOINED</option></select>
-          <input class="m-inp" id="tp-br" value="${r.Branch || ''}" placeholder="Branch" />
-          <select class="m-sel" id="tp-role">${ROLES.map((x) => `<option ${x === r.Role ? 'selected' : ''}>${x}</option>`).join('')}</select>
-          <input class="m-inp" id="tp-comm" type="number" step="0.1" value="${r.Commission_Pct || 0}" placeholder="Comm %" />
-          <input class="m-inp" id="tp-rem" placeholder="Remarks" style="grid-column:span 2;" />
+          <div><label class="m-lbl">Scheme Type *</label>
+            <select class="m-sel" id="sc-type">
+              ${['PIGMY', 'SB', 'RD', 'FD', 'LOAN'].map((t) => `<option ${es.Scheme_Type === t ? 'selected' : ''}>${t}</option>`).join('')}
+            </select>
+          </div>
+          <div><label class="m-lbl">Scheme Name *</label><input class="m-inp" id="sc-name" required value="${es.Scheme_Name || ''}" placeholder="e.g. General FD 12M" /></div>
+          <div><label class="m-lbl">Interest / Comm % p.a. *</label><input class="m-inp" id="sc-rate" type="number" step="0.1" required value="${es.Interest_Pct !== undefined ? es.Interest_Pct : ''}" placeholder="e.g. 7.5" /></div>
+          <div><label class="m-lbl">Senior Extra %</label><input class="m-inp" id="sc-sr" type="number" step="0.1" value="${es.Senior_Extra_Pct !== undefined ? es.Senior_Extra_Pct : '0.5'}" /></div>
+          <div><label class="m-lbl">Tenure (Months)</label><input class="m-inp" id="sc-ten" type="number" value="${es.Tenure_Months !== undefined ? es.Tenure_Months : '12'}" /></div>
+          <div><label class="m-lbl">Interest Type</label>
+            <select class="m-sel" id="sc-it">
+              ${['REDUCING', 'FLAT', 'SIMPLE', 'COMPOUND'].map((t) => `<option ${es.Interest_Type === t ? 'selected' : ''}>${t}</option>`).join('')}
+            </select>
+          </div>
+          <div><label class="m-lbl">Status</label>
+            <select class="m-sel" id="sc-status">
+              <option value="ACTIVE" ${es.Status !== 'INACTIVE' ? 'selected' : ''}>ACTIVE</option>
+              <option value="INACTIVE" ${es.Status === 'INACTIVE' ? 'selected' : ''}>INACTIVE</option>
+            </select>
+          </div>
         </div>
-        <button type="button" id="tp-save" class="m-btn m-pri" style="margin-top:10px;">Save &amp; Log to History</button>
+        <div style="margin-top:12px;display:flex;gap:8px;">
+          <button type="submit" id="sc-save" class="m-btn m-pri">${editScheme ? '💾 Update Scheme' : '+ Add Scheme'}</button>
+          ${editScheme ? '<button type="button" id="sc-cancel" class="m-btn m-out">Cancel</button>' : ''}
+        </div>
+      </form>
+
+      <div class="m-card">
+        <div class="m-h" style="margin-top:0;">Schemes List (${schemes.length})</div>
+        <div style="overflow-x:auto;">
+          <table class="c-tbl">
+            <thead><tr><th>Type</th><th>Scheme Name</th><th>Rate %</th><th>Sr. Extra %</th><th>Tenure</th><th>Interest Type</th><th>Status</th>${canEdit ? '<th>Action</th>' : ''}</tr></thead>
+            <tbody>
+              ${schemes.length ? schemes.map((sc, i) => `
+                <tr>
+                  <td><span class="m-badge mb-s1">${sc.Scheme_Type || '-'}</span></td>
+                  <td><b>${sc.Scheme_Name || '-'}</b>${sc.Scheme_ID ? '<br><small style="color:#64748b;">' + sc.Scheme_ID + '</small>' : ''}</td>
+                  <td><b>${sc.Interest_Pct || 0}%</b></td>
+                  <td>+${sc.Senior_Extra_Pct || 0}%</td>
+                  <td>${sc.Tenure_Months || 0} M</td>
+                  <td>${sc.Interest_Type || '-'}</td>
+                  <td>${stBadge(sc.Status || 'ACTIVE')}</td>
+                  ${canEdit ? `<td><button type="button" class="m-btn m-out" style="padding:5px 10px;font-size:12px;" data-esc="${i}">✏️ Edit</button></td>` : ''}
+                </tr>`).join('') : '<tr><td colspan="8" style="color:#64748b;padding:12px;">No schemes added yet.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
       </div>
     `;
-    document.body.appendChild(bg);
-    bg.querySelector('#sm-x').onclick = () => bg.remove();
-    bg.querySelector('#tp-save').onclick = async () => {
-      const btn = bg.querySelector('#tp-save'); btn.disabled = true; btn.textContent = 'Saving...';
+
+    if (editScheme) {
+      document.getElementById('sc-cancel').onclick = () => { editScheme = null; renderMasters(); };
+    }
+    sub.querySelectorAll('[data-esc]').forEach((btn) => {
+      btn.onclick = () => { editScheme = schemes[Number(btn.dataset.esc)]; renderMasters(); };
+    });
+    document.getElementById('f-sch').onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('sc-save');
+      btn.disabled = true; btn.textContent = 'Saving...';
       try {
-        await window.kt7Api('transferPromoteStaffV7', {
-          staffId: r.Staff_ID,
-          actionType: bg.querySelector('#tp-act').value,
-          branch: bg.querySelector('#tp-br').value.trim(),
-          role: bg.querySelector('#tp-role').value,
-          commissionPct: bg.querySelector('#tp-comm').value,
-          status: bg.querySelector('#tp-act').value === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
-          remarks: bg.querySelector('#tp-rem').value.trim()
+        await window.kt7Api('saveSchemeV7', {
+          schemeId: es.Scheme_ID || '',
+          schemeType: document.getElementById('sc-type').value,
+          schemeName: document.getElementById('sc-name').value.trim(),
+          interestPct: document.getElementById('sc-rate').value,
+          seniorExtraPct: document.getElementById('sc-sr').value,
+          tenureMonths: document.getElementById('sc-ten').value,
+          interestType: document.getElementById('sc-it').value,
+          status: document.getElementById('sc-status').value
         });
+        editScheme = null;
         markDirty();
-        bg.remove();
         renderFrame(true);
       } catch (err) {
-        alert(err.message);
-        btn.disabled = false; btn.textContent = 'Save & Log to History';
+        document.getElementById('mst-msg').innerHTML = `<div class="m-msg m-msg-err">❌ ${err.message}</div>`;
+        btn.disabled = false; btn.textContent = editScheme ? '💾 Update Scheme' : '+ Add Scheme';
       }
     };
   }
-
-  window.renderManagementMenu = function () {
-    renderFrame(false);
-  };
-})();
