@@ -596,11 +596,18 @@
       return;
     }
 
-    /* --- 5.3: SCHEME MASTERS SUB-TAB --- */
+    /* --- 5.3: SCHEME MASTERS SUB-TAB (EFFECTIVE DATES + CLONE NEW RATE + INACTIVE) --- */
     const es = editScheme || {};
+    const todayStr = (() => {
+      const d = new Date();
+      return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
+    })();
     sub.innerHTML = `
       <form id="f-sch" class="m-card">
-        <div class="m-h" style="margin-top:0;">${editScheme ? '✏️ Edit Scheme: ' + (es.Scheme_Name || '') : '➕ Add Scheme Master (Auto Rates for Pigmy / Deposits / Loans)'}</div>
+        <div class="m-h" style="margin-top:0;">${editScheme ? '✏️ Edit Scheme: ' + (es.Scheme_ID || '') + ' — ' + (es.Scheme_Name || '') : '➕ Add Scheme Master (Auto Rates • Never Delete Old Schemes)'}</div>
+        <div style="font-size:11.5px;color:#475569;margin-bottom:10px;background:#f0fdfa;padding:7px 10px;border-radius:8px;border:1px solid #99f6e4;">
+          <b>Banking Rule:</b> ಹಳೆಯ Scheme ಅನ್ನು <b>Delete</b> ಮಾಡಬೇಡಿ. ದರ ಬದಲಾದಾಗ <b>📋 Clone</b> ಒತ್ತಿ ಹೊಸ Rate ಹಾಕಿ, ಹಳೆಯದನ್ನು <b>INACTIVE</b> ಮಾಡಿ (ಹಳೆಯ Customer rate ಸುರಕ್ಷಿತವಾಗಿ lock ಆಗಿರುತ್ತದೆ!).
+        </div>
         <div class="m-g3">
           <div><label class="m-lbl">Scheme Type *</label>
             <select class="m-sel" id="sc-type">
@@ -616,6 +623,8 @@
               ${['REDUCING', 'FLAT', 'SIMPLE', 'COMPOUND'].map((t) => `<option ${es.Interest_Type === t ? 'selected' : ''}>${t}</option>`).join('')}
             </select>
           </div>
+          <div><label class="m-lbl">Effective From (DD/MM/YYYY)</label><input class="m-inp" id="sc-from" value="${es.Effective_From || todayStr}" placeholder="DD/MM/YYYY" /></div>
+          <div><label class="m-lbl">Effective To (Blank = Open)</label><input class="m-inp" id="sc-to" value="${es.Effective_To || ''}" placeholder="DD/MM/YYYY" /></div>
           <div><label class="m-lbl">Status</label>
             <select class="m-sel" id="sc-status">
               <option value="ACTIVE" ${es.Status !== 'INACTIVE' ? 'selected' : ''}>ACTIVE</option>
@@ -623,8 +632,8 @@
             </select>
           </div>
         </div>
-        <div style="margin-top:12px;display:flex;gap:8px;">
-          <button type="submit" id="sc-save" class="m-btn m-pri">${editScheme ? '💾 Update Scheme' : '+ Add Scheme'}</button>
+        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="submit" id="sc-save" class="m-btn m-pri">${editScheme ? '💾 Update Scheme' : '+ Add New Scheme'}</button>
           ${editScheme ? '<button type="button" id="sc-cancel" class="m-btn m-out">Cancel</button>' : ''}
         </div>
       </form>
@@ -633,19 +642,22 @@
         <div class="m-h" style="margin-top:0;">Schemes List (${schemes.length})</div>
         <div style="overflow-x:auto;">
           <table class="c-tbl">
-            <thead><tr><th>Type</th><th>Scheme Name</th><th>Rate %</th><th>Sr. Extra %</th><th>Tenure</th><th>Interest Type</th><th>Status</th>${canEdit ? '<th>Action</th>' : ''}</tr></thead>
+            <thead><tr><th>Type / ID</th><th>Scheme Name</th><th>Rate %</th><th>Tenure</th><th>Effective Dates</th><th>Status</th>${canEdit ? '<th>Actions</th>' : ''}</tr></thead>
             <tbody>
               ${schemes.length ? schemes.map((sc, i) => `
-                <tr>
-                  <td><span class="m-badge mb-s1">${sc.Scheme_Type || '-'}</span></td>
-                  <td><b>${sc.Scheme_Name || '-'}</b>${sc.Scheme_ID ? '<br><small style="color:#64748b;">' + sc.Scheme_ID + '</small>' : ''}</td>
-                  <td><b>${sc.Interest_Pct || 0}%</b></td>
-                  <td>+${sc.Senior_Extra_Pct || 0}%</td>
+                <tr style="${sc.Status === 'INACTIVE' ? 'opacity:.65;' : ''}">
+                  <td><span class="m-badge mb-s1">${sc.Scheme_Type || '-'}</span><br><small style="color:#64748b;">${sc.Scheme_ID || ''}</small></td>
+                  <td><b>${sc.Scheme_Name || '-'}</b><br><small>${sc.Interest_Type || '-'}</small></td>
+                  <td><b>${sc.Interest_Pct || 0}%</b><br><small>+${sc.Senior_Extra_Pct || 0}% Sr.</small></td>
                   <td>${sc.Tenure_Months || 0} M</td>
-                  <td>${sc.Interest_Type || '-'}</td>
+                  <td><small>${sc.Effective_From || '-'} → ${sc.Effective_To || 'Open'}</small></td>
                   <td>${stBadge(sc.Status || 'ACTIVE')}</td>
-                  ${canEdit ? `<td><button type="button" class="m-btn m-out" style="padding:5px 10px;font-size:12px;" data-esc="${i}">✏️ Edit</button></td>` : ''}
-                </tr>`).join('') : '<tr><td colspan="8" style="color:#64748b;padding:12px;">No schemes added yet.</td></tr>'}
+                  ${canEdit ? `<td style="white-space:nowrap;">
+                    <button type="button" class="m-btn m-out" style="padding:4px 8px;font-size:11.5px;" data-esc="${i}" title="Edit spelling/dates">✏️ Edit</button>
+                    <button type="button" class="m-btn m-out" style="padding:4px 8px;font-size:11.5px;" data-csc="${i}" title="Clone for new rate">📋 Clone</button>
+                    <button type="button" class="m-btn ${sc.Status === 'INACTIVE' ? 'm-ok' : 'm-bad'}" style="padding:4px 8px;font-size:11.5px;" data-tsc="${i}">${sc.Status === 'INACTIVE' ? 'Activate' : 'Inactive'}</button>
+                  </td>` : ''}
+                </tr>`).join('') : '<tr><td colspan="7" style="color:#64748b;padding:12px;">No schemes added yet.</td></tr>'}
             </tbody>
           </table>
         </div>
@@ -657,6 +669,51 @@
     }
     sub.querySelectorAll('[data-esc]').forEach((btn) => {
       btn.onclick = () => { editScheme = schemes[Number(btn.dataset.esc)]; renderMasters(); };
+    });
+    // Clone: pre-fill form as a brand-new scheme (no Scheme_ID!)
+    sub.querySelectorAll('[data-csc]').forEach((btn) => {
+      btn.onclick = () => {
+        const src = schemes[Number(btn.dataset.csc)];
+        editScheme = null;
+        renderMasters();
+        document.getElementById('sc-type').value = src.Scheme_Type || 'PIGMY';
+        document.getElementById('sc-name').value = src.Scheme_Name || '';
+        document.getElementById('sc-rate').value = src.Interest_Pct || '';
+        document.getElementById('sc-sr').value = src.Senior_Extra_Pct !== undefined ? src.Senior_Extra_Pct : '0.5';
+        document.getElementById('sc-ten').value = src.Tenure_Months || '12';
+        document.getElementById('sc-it').value = src.Interest_Type || 'REDUCING';
+        document.getElementById('sc-from').value = todayStr;
+        document.getElementById('sc-to').value = '';
+        document.getElementById('sc-status').value = 'ACTIVE';
+        document.getElementById('sc-rate').focus();
+      };
+    });
+    // Quick Activate / Inactivate toggle (audit-safe, never deletes!)
+    sub.querySelectorAll('[data-tsc]').forEach((btn) => {
+      btn.onclick = async () => {
+        const sc = schemes[Number(btn.dataset.tsc)];
+        const nextStatus = sc.Status === 'INACTIVE' ? 'ACTIVE' : 'INACTIVE';
+        btn.disabled = true;
+        try {
+          await window.kt7Api('saveSchemeV7', {
+            schemeId: sc.Scheme_ID,
+            schemeType: sc.Scheme_Type,
+            schemeName: sc.Scheme_Name,
+            interestPct: sc.Interest_Pct,
+            seniorExtraPct: sc.Senior_Extra_Pct,
+            tenureMonths: sc.Tenure_Months,
+            interestType: sc.Interest_Type,
+            effectiveFrom: sc.Effective_From || '',
+            effectiveTo: nextStatus === 'INACTIVE' ? (sc.Effective_To || todayStr) : '',
+            status: nextStatus
+          });
+          markDirty();
+          renderFrame(true);
+        } catch (err) {
+          btn.disabled = false;
+          document.getElementById('mst-msg').innerHTML = `<div class="m-msg m-msg-err">❌ ${err.message}</div>`;
+        }
+      };
     });
     document.getElementById('f-sch').onsubmit = async (e) => {
       e.preventDefault();
@@ -671,6 +728,8 @@
           seniorExtraPct: document.getElementById('sc-sr').value,
           tenureMonths: document.getElementById('sc-ten').value,
           interestType: document.getElementById('sc-it').value,
+          effectiveFrom: document.getElementById('sc-from').value.trim(),
+          effectiveTo: document.getElementById('sc-to').value.trim(),
           status: document.getElementById('sc-status').value
         });
         editScheme = null;
@@ -678,7 +737,7 @@
         renderFrame(true);
       } catch (err) {
         document.getElementById('mst-msg').innerHTML = `<div class="m-msg m-msg-err">❌ ${err.message}</div>`;
-        btn.disabled = false; btn.textContent = editScheme ? '💾 Update Scheme' : '+ Add Scheme';
+        btn.disabled = false; btn.textContent = editScheme ? '💾 Update Scheme' : '+ Add New Scheme';
       }
     };
   }
